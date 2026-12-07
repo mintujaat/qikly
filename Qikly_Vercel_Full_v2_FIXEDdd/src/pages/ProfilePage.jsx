@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Camera, Gift, LogOut, Package, ReceiptText, Shield, Wallet } from "lucide-react";
+import { Camera, Gift, LogOut, Package, ReceiptText, Wallet } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import { apiFetch, fileToDataUrl, formatMoney, getInitials } from "../lib/api";
 
@@ -10,7 +10,6 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
-  const [upiId, setUpiId] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -19,7 +18,6 @@ export default function ProfilePage() {
       setName(me.name || "");
       setPhone(me.phone || "");
       setAddress(me.address || "");
-      setUpiId(me.upiId || "");
     }
   }, [me]);
 
@@ -47,7 +45,7 @@ export default function ProfilePage() {
         body: JSON.stringify({ image: dataUrl }),
       });
       await refreshMe();
-      showToast("Profile photo uploaded to R2! ✨");
+      showToast("Profile photo uploaded to R2!");
     } catch (err) {
       showToast(err.message);
     } finally {
@@ -61,7 +59,7 @@ export default function ProfilePage() {
     try {
       await apiFetch("/api/user/profile", {
         method: "POST",
-        body: JSON.stringify({ name, phone, address, upiId }),
+        body: JSON.stringify({ name, phone, address }),
       });
       await refreshMe();
       showToast("Profile saved.");
@@ -79,7 +77,6 @@ export default function ProfilePage() {
 
   return (
     <div className="container page-wrap">
-      {/* Header Card */}
       <div className="card card-pad" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
         <label style={{ position: "relative", cursor: "pointer", flexShrink: 0 }}>
           <div
@@ -111,7 +108,7 @@ export default function ProfilePage() {
               height: 26,
               borderRadius: 999,
               background: "var(--bg-elev)",
-              border: "1px solid var(--border)",
+              border: "1px solid var(--border-subtle)",
               display: "grid",
               placeItems: "center",
               color: "var(--accent)",
@@ -123,7 +120,7 @@ export default function ProfilePage() {
         </label>
 
         <div style={{ minWidth: 0, flex: 1 }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontFamily: "Outfit, sans-serif" }}>{me.name}</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontFamily: "Plus Jakarta Sans, sans-serif" }}>{me.name}</h2>
           <div className="muted" style={{ fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis" }}>
             {me.email}
           </div>
@@ -133,7 +130,6 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* Quick Actions */}
       <div className="kpi-grid" style={{ marginBottom: 14 }}>
         <Link to="/orders" className="kpi-card" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Package size={18} style={{ color: "var(--accent)" }} />
@@ -153,7 +149,6 @@ export default function ProfilePage() {
         </Link>
       </div>
 
-      {/* Profile Form */}
       <div className="card card-pad" style={{ marginBottom: 14 }}>
         <h3 style={{ margin: "0 0 12px" }}>Account & Delivery Details</h3>
         <form onSubmit={handleSave} className="form-stack">
@@ -174,35 +169,15 @@ export default function ProfilePage() {
               placeholder="House no, Street, City, Pincode"
             />
           </div>
-          <div className="field">
-            <label>UPI ID (for payouts/refunds)</label>
-            <input
-              className="input"
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              disabled={!!me.upiId}
-              placeholder="yourname@upi"
-            />
-            {me.upiId && (
-              <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
-                Locked after first save for security. Contact admin to update.
-              </div>
-            )}
-          </div>
           <button type="submit" className="btn btn-primary btn-full" disabled={saving}>
             {saving ? "Saving…" : "Save Profile"}
           </button>
         </form>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <Link to="/admin" className="btn btn-ghost">
-          <Shield size={16} /> Admin Panel
-        </Link>
-        <button type="button" className="btn btn-danger" onClick={handleLogout}>
-          <LogOut size={16} /> Logout
-        </button>
-      </div>
+      <button type="button" className="btn btn-danger btn-full" onClick={handleLogout}>
+        <LogOut size={16} /> Logout
+      </button>
     </div>
   );
 }

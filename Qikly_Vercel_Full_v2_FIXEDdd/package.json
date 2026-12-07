@@ -1,6 +1,6 @@
 {
-  "name": "qikly-diwali-store",
-  "version": "2.0.0",
+  "name": "qikly-shop",
+  "version": "3.0.0",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -11,9 +11,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
     "@vercel/node": "latest",
     "express": "^5.1.0",
-    "firebase-admin": "^13.4.0",
     "lucide-react": "^0.460.0",
     "razorpay": "^2.9.6",
     "react": "^18.3.1",

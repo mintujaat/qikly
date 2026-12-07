@@ -7,7 +7,7 @@ export default function BottomDock() {
   const { me, cartCount, setCartOpen } = useStore();
 
   return (
-    <nav className="bottom-dock" aria-label="Mobile quick navigation">
+    <nav className="bottom-dock" aria-label="Mobile navigation">
       <NavLink to="/" end className={({ isActive }) => `dock-item ${isActive ? "active" : ""}`}>
         <Home size={20} />
         <span>Home</span>

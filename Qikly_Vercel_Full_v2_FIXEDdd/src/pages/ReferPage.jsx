@@ -38,9 +38,9 @@ export default function ReferPage() {
   }
 
   function shareInvite() {
-    const text = `🪔 Shop Diwali Mega Sale on Qikly! Use my invite link: ${inviteUrl}`;
+    const text = `Shop trending deals on Qikly Shop! Join using my invite link: ${inviteUrl}`;
     if (navigator.share) {
-      navigator.share({ title: "Qikly Diwali Sale", text, url: inviteUrl }).catch(() => {});
+      navigator.share({ title: "Qikly Shop", text, url: inviteUrl }).catch(() => {});
     } else {
       copyText(inviteUrl, "Invite link");
     }
@@ -48,10 +48,10 @@ export default function ReferPage() {
 
   return (
     <div className="container page-wrap">
-      <div className="diwali-hero" style={{ marginTop: 0, marginBottom: 16 }}>
-        <span className="festive-pill">🎁 DIWALI REFERRAL BONUS</span>
+      <div className="store-hero" style={{ marginTop: 0, marginBottom: 16 }}>
+        <span className="hero-pill">🎁 REFERRAL REWARDS</span>
         <h1 style={{ marginTop: 10 }}>Invite Friends & Earn {formatMoney(info?.rewardAmount || 0)}</h1>
-        <p>Share your personal invite link. When your friend places their first Diwali order, you earn bonus balance!</p>
+        <p>Share your personal invite link. When your friend places their first order, you get shopping credit!</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" onClick={shareInvite}>
             <Share2 size={15} /> Share Invite Link
@@ -59,7 +59,7 @@ export default function ReferPage() {
           <button
             type="button"
             className="btn btn-ghost"
-            style={{ background: "rgba(255,255,255,0.14)", color: "#fffbeb" }}
+            style={{ background: "rgba(255,255,255,0.14)", color: "#fff" }}
             onClick={() => copyText(code, "Referral code")}
           >
             <Copy size={15} /> {code || "Loading…"}
@@ -92,7 +92,7 @@ export default function ReferPage() {
                     {formatDate(u.createdAt)}
                   </div>
                 </div>
-                <span className={`status-pill status-${u.status || "pending"}`}>{u.status || "joined"}</span>
+                <span className={`status-pill status-${u.status || "joined"}`}>{u.status || "joined"}</span>
               </div>
             ))}
           </div>

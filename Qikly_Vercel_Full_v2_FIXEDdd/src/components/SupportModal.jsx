@@ -17,16 +17,14 @@ export default function SupportModal() {
           role: "model",
           text:
             chatbot?.intro ||
-            "Namaste! 🪔 Main Qikly Diwali Assistant hoon. Products, orders ya wallet ke baare mein pooch sakte ho.",
+            "Hi! Main Qikly Support hoon. Products, orders, delivery ya wallet ke baare mein pooch sakte ho.",
         },
       ]);
     }
   }, [chatOpen, chatbot, messages.length]);
 
   useEffect(() => {
-    if (logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
-    }
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [messages, sending]);
 
   if (!chatOpen) return null;
@@ -36,8 +34,7 @@ export default function SupportModal() {
     const text = input.trim();
     if (!text || sending) return;
     setInput("");
-    const nextHistory = [...messages, { role: "user", text }];
-    setMessages(nextHistory);
+    setMessages((prev) => [...prev, { role: "user", text }]);
     setSending(true);
     try {
       const res = await apiFetch("/api/chatbot", {
@@ -68,7 +65,7 @@ export default function SupportModal() {
             <div>
               <strong style={{ fontSize: 14.5 }}>{chatbot?.name || "Qikly Support"}</strong>
               <div className="muted" style={{ fontSize: 11.5 }}>
-                Gemini AI Shopping Assistant
+                AI Shopping Assistant
               </div>
             </div>
           </div>
@@ -90,9 +87,8 @@ export default function SupportModal() {
                 background:
                   m.role === "user"
                     ? "linear-gradient(135deg, var(--primary), var(--primary-2))"
-                    : "var(--surface)",
+                    : "var(--surface-2)",
                 color: m.role === "user" ? "#fff" : "var(--text)",
-                border: m.role === "user" ? "none" : "1px solid var(--border-subtle)",
                 whiteSpace: "pre-wrap",
               }}
             >
@@ -106,16 +102,12 @@ export default function SupportModal() {
           )}
         </div>
 
-        <form
-          onSubmit={onSubmit}
-          className="drawer-foot"
-          style={{ display: "flex", gap: 8, alignItems: "center" }}
-        >
+        <form onSubmit={onSubmit} className="drawer-foot" style={{ display: "flex", gap: 8 }}>
           <input
             className="input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about Diwali deals, orders…"
+            placeholder="Ask about products, orders…"
             style={{ flex: 1 }}
           />
           <button type="submit" className="btn btn-primary" disabled={sending} style={{ padding: "11px 14px" }}>

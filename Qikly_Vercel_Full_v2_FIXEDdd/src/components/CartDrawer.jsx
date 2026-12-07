@@ -41,9 +41,9 @@ export default function CartDrawer() {
         <div className="drawer-head">
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent)", letterSpacing: "0.06em" }}>
-              DIWALI SHOPPING BAG
+              SHOPPING BAG
             </div>
-            <h3 style={{ margin: "2px 0 0", fontFamily: "Outfit, sans-serif" }}>
+            <h3 style={{ margin: "2px 0 0", fontFamily: "Plus Jakarta Sans, sans-serif" }}>
               Your Cart ({cartItems.reduce((s, i) => s + i.qty, 0)})
             </h3>
           </div>
@@ -58,7 +58,7 @@ export default function CartDrawer() {
               <ShoppingBag size={42} style={{ margin: "0 auto 10px", color: "var(--accent)" }} />
               <h4 style={{ margin: "0 0 6px" }}>Your bag is empty</h4>
               <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-                Explore Diwali Mega Sale deals and add your favorite items.
+                Browse products and add items to your cart.
               </p>
             </div>
           ) : (
@@ -123,7 +123,7 @@ export default function CartDrawer() {
         {cartItems.length > 0 && (
           <div className="drawer-foot">
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 4 }}>
-              <span className="muted">Festive Delivery</span>
+              <span className="muted">Express Delivery</span>
               <strong style={{ color: "var(--success)" }}>FREE</strong>
             </div>
             {me && (

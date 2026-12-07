@@ -3,13 +3,19 @@ import { apiFetch, formatMoney } from "../lib/api";
 
 const StoreContext = createContext(null);
 
-const CART_KEY = "qikly_diwali_cart_v2";
-const WISH_KEY = "qikly_diwali_wish_v2";
-const THEME_KEY = "qikly_diwali_theme_v2";
+const CART_KEY = "qikly_shop_cart_v3";
+const WISH_KEY = "qikly_shop_wish_v3";
+const THEME_KEY = "qikly_shop_theme_v3";
 
 export function StoreProvider({ children }) {
   const [publicData, setPublicData] = useState(null);
-  const [publicConfig, setPublicConfig] = useState({ razorpayKeyId: "", minWithdrawal: 450 });
+  const [publicConfig, setPublicConfig] = useState({
+    razorpayKeyId: "",
+    googleClientId: "",
+    supabaseUrl: "",
+    supabasePublishableKey: "",
+    supabaseAuthCallbackUrl: "",
+  });
   const [loadingStore, setLoadingStore] = useState(true);
   const [me, setMe] = useState(null);
   const [balance, setBalance] = useState(0);
@@ -27,7 +33,7 @@ export function StoreProvider({ children }) {
       return [];
     }
   });
-  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || "dark");
+  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || "light");
   const [cartOpen, setCartOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -63,12 +69,12 @@ export function StoreProvider({ children }) {
     try {
       const [data, cfg] = await Promise.all([
         apiFetch("/api/public/data"),
-        apiFetch("/api/public/config").catch(() => ({ razorpayKeyId: "", minWithdrawal: 450 })),
+        apiFetch("/api/public/config").catch(() => ({})),
       ]);
       setPublicData(data);
-      setPublicConfig(cfg);
+      setPublicConfig((prev) => ({ ...prev, ...cfg }));
       if (data?.settings?.siteName) {
-        document.title = `${data.settings.siteName} — Diwali Mega Sale`;
+        document.title = `${data.settings.siteName} — Online Store`;
       }
     } catch (e) {
       showToast(e.message || "Could not load store.");
@@ -99,7 +105,7 @@ export function StoreProvider({ children }) {
   }, [refreshStore, refreshMe]);
 
   const products = useMemo(() => {
-    const raw = publicData?.products || publicData?.investmentPlans || [];
+    const raw = publicData?.products || [];
     return raw.map((p) => ({
       ...p,
       amount: Number(p.amount || 0),
@@ -118,7 +124,7 @@ export function StoreProvider({ children }) {
         }
         return [...prev, { id: productId, qty: 1 }];
       });
-      showToast("Added to shopping bag 🛍️");
+      showToast("Added to shopping bag");
     },
     [showToast]
   );
@@ -141,7 +147,7 @@ export function StoreProvider({ children }) {
     (productId) => {
       setWishlist((prev) => {
         const exists = prev.includes(productId);
-        showToast(exists ? "Removed from wishlist" : "Saved to wishlist ❤️");
+        showToast(exists ? "Removed from wishlist" : "Saved to wishlist");
         return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
       });
     },
@@ -181,14 +187,14 @@ export function StoreProvider({ children }) {
         return false;
       }
       try {
-        showToast("Placing your Diwali order…");
-        const r = await apiFetch("/api/investments/buy", {
+        showToast("Placing your order…");
+        const r = await apiFetch("/api/orders/buy", {
           method: "POST",
-          body: JSON.stringify({ planId: product.id }),
+          body: JSON.stringify({ productId: product.id }),
         });
         setBalance(Number(r.balance || 0));
         removeFromCart(product.id);
-        showToast("🎉 Order placed successfully!");
+        showToast("Order placed successfully!");
         navigate("/orders");
         return true;
       } catch (e) {
@@ -220,16 +226,16 @@ export function StoreProvider({ children }) {
       try {
         for (const item of cartItems) {
           for (let i = 0; i < item.qty; i++) {
-            await apiFetch("/api/investments/buy", {
+            await apiFetch("/api/orders/buy", {
               method: "POST",
-              body: JSON.stringify({ planId: item.product.id }),
+              body: JSON.stringify({ productId: item.product.id }),
             });
           }
         }
         clearCart();
         setCartOpen(false);
         await refreshMe();
-        showToast("🎉 All items ordered successfully!");
+        showToast("All items ordered successfully!");
         navigate("/orders");
         return true;
       } catch (e) {
@@ -255,7 +261,7 @@ export function StoreProvider({ children }) {
     publicData,
     publicConfig,
     settings: publicData?.settings || {},
-    chatbot: publicData?.chatbot || { name: "Qikly Assistant", intro: "Namaste! How can I help?" },
+    chatbot: publicData?.chatbot || { name: "Qikly Support", intro: "Hi! How can I help you today?" },
     products,
     loadingStore,
     me,

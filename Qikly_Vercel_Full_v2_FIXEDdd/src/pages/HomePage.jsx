@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Cloud, Search, Send, ShieldCheck, Sparkles, X, Zap } from "lucide-react";
+import { Cloud, Search, Send, ShieldCheck, X, Zap } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import ProductCard from "../components/ProductCard";
-import { cleanDescription, getProductCategory } from "../lib/api";
+import { getProductCategory } from "../lib/api";
 
 export default function HomePage() {
   const { settings, products, loadingStore, setCartOpen, wishlist } = useStore();
@@ -25,9 +25,7 @@ export default function HomePage() {
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       rows = rows.filter((p) =>
-        `${p.title || ""} ${cleanDescription(p.description)} ${getProductCategory(p)}`
-          .toLowerCase()
-          .includes(q)
+        `${p.title || ""} ${p.description || ""} ${getProductCategory(p)}`.toLowerCase().includes(q)
       );
     }
     if (sort === "low") rows.sort((a, b) => a.amount - b.amount);
@@ -38,28 +36,28 @@ export default function HomePage() {
 
   return (
     <div className="container">
-      {/* Diwali Festive Hero */}
-      <section className="diwali-hero">
+      {/* Modern Store Hero */}
+      <section className="store-hero">
         <div className="hero-pills">
-          <span className="festive-pill">🪔 DIWALI MEGA SALE</span>
-          <span className="festive-pill">FREE DELIVERY</span>
+          <span className="hero-pill">⚡ EXPRESS DELIVERY</span>
+          <span className="hero-pill">VERIFIED DEALS</span>
         </div>
-        <h1>{settings?.heroTitle || "Diwali Mega Sale is Live"}</h1>
+        <h1>{settings?.heroTitle || "Everyday Essentials, Unbeatable Prices"}</h1>
         <p>
           {settings?.heroText ||
-            "Shop handpicked Diwali deals, gifts, electronics & home decor with instant Razorpay wallet checkout."}
+            "Shop curated electronics, fashion, gadgets & home essentials with instant Razorpay wallet checkout."}
         </p>
         <div className="hero-cta-row">
           <a href="#catalog" className="btn btn-primary">
-            Shop Festive Deals
+            Shop Now
           </a>
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => setCartOpen(true)}
-            style={{ background: "rgba(255,255,255,0.14)", color: "#fffbeb", borderColor: "rgba(255,255,255,0.22)" }}
+            style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff", borderColor: "rgba(255,255,255,0.22)" }}
           >
-            Open Bag
+            View Bag
           </button>
         </div>
       </section>
@@ -70,7 +68,7 @@ export default function HomePage() {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search Diwali gifts, earbuds, lights…"
+          placeholder="Search earbuds, watches, lamps, bags…"
           aria-label="Search products"
         />
         {query && (
@@ -114,7 +112,7 @@ export default function HomePage() {
         <div className="shop-toolbar">
           <div>
             <h2 className="section-heading">
-              {onlyWish ? "Saved Wishlist" : category === "All" ? "Diwali Store" : category}
+              {onlyWish ? "Saved Wishlist" : category === "All" ? "Featured Products" : category}
             </h2>
             <div className="muted" style={{ fontSize: 12 }}>
               {filtered.length} product{filtered.length === 1 ? "" : "s"}
@@ -136,7 +134,7 @@ export default function HomePage() {
 
         {loadingStore ? (
           <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
-            <div className="muted">Loading Diwali Mega Store…</div>
+            <div className="muted">Loading store catalog…</div>
           </div>
         ) : !filtered.length ? (
           <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
@@ -173,7 +171,7 @@ export default function HomePage() {
           </div>
           <div>
             <h4>1-Tap Checkout</h4>
-            <p>Instant wallet & Razorpay checkout built for mobile.</p>
+            <p>Instant Razorpay & wallet checkout built for mobile.</p>
           </div>
         </div>
         <div className="card trust-card">
@@ -181,8 +179,8 @@ export default function HomePage() {
             <Send size={18} />
           </div>
           <div>
-            <h4>Live Telegram Alerts</h4>
-            <p>Fresh deals & order updates synced straight to Telegram.</p>
+            <h4>Live Deal Drops</h4>
+            <p>Fresh arrivals & updates posted live on Telegram.</p>
           </div>
         </div>
         <div className="card trust-card">
@@ -190,8 +188,8 @@ export default function HomePage() {
             <Cloud size={18} />
           </div>
           <div>
-            <h4>Cloudflare R2 Media</h4>
-            <p>Fast, crisp product photos served from global R2 storage.</p>
+            <h4>Fast Media CDN</h4>
+            <p>Crisp product photos powered by Cloudflare R2.</p>
           </div>
         </div>
         <div className="card trust-card">
@@ -199,35 +197,34 @@ export default function HomePage() {
             <ShieldCheck size={18} />
           </div>
           <div>
-            <h4>AI Shopping Help</h4>
-            <p>24×7 Gemini assistant for product & order queries.</p>
+            <h4>24×7 AI Support</h4>
+            <p>Instant help for product & order questions.</p>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
+      {/* Footer (Admin link hidden) */}
       <footer className="site-footer">
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <span className="brand-mark" style={{ width: 28, height: 28, fontSize: 14 }}>
             Q
           </span>
-          <strong style={{ color: "var(--text)" }}>{settings?.siteName || "Qikly Diwali Store"}</strong>
+          <strong style={{ color: "var(--text)" }}>{settings?.siteName || "Qikly Shop"}</strong>
         </div>
         <p style={{ margin: "0 0 10px", maxWidth: 460 }}>
-          {settings?.tagline || "Festive Diwali shopping with instant mobile checkout."}
+          {settings?.tagline || "Smart everyday shopping with fast mobile checkout."}
         </p>
         <div className="footer-links-row">
           <Link to="/orders">My Orders</Link>
           <Link to="/wallet">Wallet</Link>
           <Link to="/refer">Refer & Earn</Link>
-          <Link to="/support">AI Support</Link>
+          <Link to="/support">Support</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
           <Link to="/refund">Refunds</Link>
-          <Link to="/admin">Admin</Link>
         </div>
         <div style={{ fontSize: 12, opacity: 0.78 }}>
-          © {new Date().getFullYear()} {settings?.siteName || "Qikly"}.{" "}
+          © {new Date().getFullYear()} {settings?.siteName || "Qikly Shop"}.{" "}
           {settings?.supportEmail ? `Support: ${settings.supportEmail}` : ""}
         </div>
       </footer>

@@ -14,6 +14,7 @@ import TransactionsPage from "./pages/TransactionsPage";
 import ProfilePage from "./pages/ProfilePage";
 import ReferPage from "./pages/ReferPage";
 import AuthPage from "./pages/AuthPage";
+import AuthCallbackPage from "./pages/AuthCallbackPage";
 import SupportPage from "./pages/SupportPage";
 import LegalPage from "./pages/LegalPage";
 import AdminPage from "./pages/AdminPage";
@@ -37,24 +38,14 @@ export default function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/refer" element={<ReferPage />} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/support" element={<SupportPage />} />
           <Route path="/privacy" element={<LegalPage type="privacy" />} />
           <Route path="/terms" element={<LegalPage type="terms" />} />
           <Route path="/refund" element={<LegalPage type="refund" />} />
+          {/* Direct URL access only — hidden from customer navigation */}
           <Route path="/admin" element={<AdminPage />} />
-
-          {/* Seamless redirects from legacy .html routes */}
           <Route path="/admin.html" element={<Navigate to="/admin" replace />} />
-          <Route path="/auth.html" element={<Navigate to="/auth" replace />} />
-          <Route path="/profile.html" element={<Navigate to="/profile" replace />} />
-          <Route path="/active-plans.html" element={<Navigate to="/orders" replace />} />
-          <Route path="/transactions.html" element={<Navigate to="/transactions" replace />} />
-          <Route path="/withdrawal.html" element={<Navigate to="/wallet" replace />} />
-          <Route path="/refer.html" element={<Navigate to="/refer" replace />} />
-          <Route path="/chat.html" element={<Navigate to="/support" replace />} />
-          <Route path="/privacy.html" element={<Navigate to="/privacy" replace />} />
-          <Route path="/terms.html" element={<Navigate to="/terms" replace />} />
-          <Route path="/refund.html" element={<Navigate to="/refund" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -64,7 +55,7 @@ export default function App() {
           type="button"
           className="chat-fab"
           onClick={() => setChatOpen(true)}
-          aria-label="Open AI Shopping Assistant"
+          aria-label="Open AI Support"
         >
           <Sparkles size={20} />
         </button>

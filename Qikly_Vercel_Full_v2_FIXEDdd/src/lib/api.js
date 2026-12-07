@@ -32,21 +32,12 @@ export async function apiFetch(url, options = {}) {
 export function getProductCategory(p) {
   if (p?.category && String(p.category).trim()) return String(p.category).trim();
   const text = `${p?.title || ""} ${p?.description || ""}`.toLowerCase();
-  const m = text.match(/\[\[category=([^\]]+)\]\]/i);
-  if (m) return m[1].trim();
   if (/phone|mobile|laptop|earbud|watch|electronic|speaker|tablet|headphone/.test(text)) return "Electronics";
-  if (/dress|shirt|jean|fashion|shoe|sandal|kurta|saree|hoodie/.test(text)) return "Fashion";
-  if (/gift|hamper|diya|sweet|dry fruit|box/.test(text)) return "Gifts";
+  if (/dress|shirt|jean|fashion|shoe|sandal|hoodie|bag|backpack/.test(text)) return "Fashion";
   if (/beauty|makeup|skincare|perfume/.test(text)) return "Beauty";
   if (/home|kitchen|lamp|decor|light|chair|mug/.test(text)) return "Home";
   if (/toy|game|kids/.test(text)) return "Kids";
   return "Deals";
-}
-
-export function cleanDescription(s) {
-  return String(s || "")
-    .replace(/^\[\[category=[^\]]+\]\]\s*/i, "")
-    .trim();
 }
 
 export function getDiscountPercent(amount, mrp) {

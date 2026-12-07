@@ -6,10 +6,10 @@ import { formatMoney } from "../lib/api";
 
 export default function Navbar() {
   const { settings, me, balance, cartCount, setCartOpen, theme, toggleTheme } = useStore();
-  const siteName = settings?.siteName || "Qikly Diwali";
+  const siteName = settings?.siteName || "Qikly Shop";
   const marquee =
     settings?.marqueeText ||
-    "🪔 Diwali Mega Sale Live • Free Festive Delivery • Instant Wallet Checkout •";
+    "⚡ Free Express Delivery on All Orders • Instant Razorpay Checkout • Live Deal Drops •";
 
   return (
     <>
@@ -23,13 +23,12 @@ export default function Navbar() {
 
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/" end>
-              Home
+              Shop
             </NavLink>
             <NavLink to="/orders">My Orders</NavLink>
             <NavLink to="/wallet">Wallet</NavLink>
             <NavLink to="/refer">Refer & Earn</NavLink>
-            <NavLink to="/support">AI Support</NavLink>
-            <NavLink to="/admin">Admin</NavLink>
+            <NavLink to="/support">Support</NavLink>
           </nav>
 
           <div className="header-actions">
@@ -54,7 +53,7 @@ export default function Navbar() {
               type="button"
               className="icon-btn"
               onClick={toggleTheme}
-              aria-label="Toggle dark or light theme"
+              aria-label="Toggle theme"
             >
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>

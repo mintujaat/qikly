@@ -3,13 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Heart, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import ProductCard from "../components/ProductCard";
-import {
-  cleanDescription,
-  FALLBACK_IMG,
-  formatMoney,
-  getDiscountPercent,
-  getProductCategory,
-} from "../lib/api";
+import { FALLBACK_IMG, formatMoney, getDiscountPercent, getProductCategory } from "../lib/api";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -35,7 +29,7 @@ export default function ProductDetailPage() {
             This item may have been sold out or removed.
           </p>
           <Link to="/" className="btn btn-primary">
-            Back to Diwali Store
+            Back to Store
           </Link>
         </div>
       </div>
@@ -68,7 +62,7 @@ export default function ProductDetailPage() {
             }}
           />
           <span className="discount-tag" style={{ fontSize: 11.5, padding: "4px 9px" }}>
-            {discount > 0 ? `${discount}% OFF` : product.badge || "DIWALI DEAL"}
+            {discount > 0 ? `${discount}% OFF` : product.badge || "HOT DEAL"}
           </span>
           <button
             type="button"
@@ -83,7 +77,7 @@ export default function ProductDetailPage() {
 
         <div style={{ marginTop: 14 }}>
           <span className="product-cat" style={{ fontSize: 12 }}>
-            {category} • DIWALI SALE
+            {category}
           </span>
           <h1 className="page-title" style={{ marginTop: 4 }}>
             {product.title}
@@ -98,33 +92,26 @@ export default function ProductDetailPage() {
                 {formatMoney(product.mrp)}
               </span>
             )}
-            {discount > 0 && (
-              <span className="status-pill status-completed">Save {discount}%</span>
-            )}
+            {discount > 0 && <span className="status-pill status-completed">Save {discount}%</span>}
           </div>
 
           <p style={{ margin: "0 0 16px", color: "var(--muted)", fontSize: 14.5 }}>
-            {cleanDescription(product.description) ||
-              "Festive Diwali special product with fast delivery and secure wallet checkout."}
+            {product.description || "Premium quality product with fast delivery and secure wallet checkout."}
           </p>
 
           <div className="card card-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5 }}>
               <Truck size={18} style={{ color: "var(--accent)" }} />
-              <span>{product.deliveryText || "Free Diwali Express Delivery"}</span>
+              <span>{product.deliveryText || "Free Express Delivery"}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5 }}>
               <ShieldCheck size={18} style={{ color: "var(--success)" }} />
-              <span>100% Secure Razorpay & Qikly Wallet Checkout</span>
+              <span>100% Secure Razorpay & Wallet Checkout</span>
             </div>
           </div>
 
           <div className="sticky-buy-bar">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => addToCart(product.id)}
-            >
+            <button type="button" className="btn btn-ghost" onClick={() => addToCart(product.id)}>
               <ShoppingCart size={16} /> Add to Bag
             </button>
             <button
@@ -141,7 +128,7 @@ export default function ProductDetailPage() {
       {related.length > 0 && (
         <section style={{ marginTop: 28 }}>
           <h2 className="section-heading" style={{ marginBottom: 12 }}>
-            More Diwali Deals
+            You May Also Like
           </h2>
           <div className="product-grid">
             {related.map((p) => (

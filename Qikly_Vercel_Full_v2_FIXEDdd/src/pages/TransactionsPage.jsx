@@ -44,9 +44,8 @@ export default function TransactionsPage() {
       <div className="chip-scroll" style={{ marginBottom: 12 }}>
         {[
           ["all", "All"],
-          ["deposit", "Deposits"],
-          ["investment", "Orders"],
-          ["withdrawal", "Withdrawals"],
+          ["deposit", "Top-ups"],
+          ["order", "Orders"],
           ["referral_bonus", "Bonuses"],
         ].map(([key, label]) => (
           <button

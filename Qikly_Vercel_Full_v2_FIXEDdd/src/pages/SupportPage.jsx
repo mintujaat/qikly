@@ -10,7 +10,7 @@ export default function SupportPage() {
       role: "model",
       text:
         chatbot?.intro ||
-        "Namaste! 🪔 Main Qikly Diwali Assistant hoon. Products, orders, delivery ya wallet ke baare mein kuch bhi pooch sakte ho.",
+        "Hi! Main Qikly Support hoon. Products, orders, delivery ya wallet ke baare mein kuch bhi pooch sakte ho.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -42,7 +42,7 @@ export default function SupportPage() {
         <Sparkles size={22} style={{ color: "var(--accent)" }} /> {chatbot?.name || "AI Support"}
       </h1>
       <p className="muted" style={{ margin: "0 0 14px", fontSize: 13 }}>
-        Instant help for Diwali deals, wallet top-ups & orders.
+        Instant help for products, wallet top-ups & orders.
         {settings?.supportEmail ? ` Email: ${settings.supportEmail}` : ""}
       </p>
 
@@ -82,12 +82,7 @@ export default function SupportPage() {
 
         <form
           onSubmit={onSubmit}
-          style={{
-            display: "flex",
-            gap: 8,
-            padding: 12,
-            borderTop: "1px solid var(--border-subtle)",
-          }}
+          style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid var(--border-subtle)" }}
         >
           <input
             className="input"

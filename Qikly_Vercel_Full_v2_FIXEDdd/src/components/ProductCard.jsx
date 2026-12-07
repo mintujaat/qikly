@@ -2,12 +2,7 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Heart, ShoppingCart } from "lucide-react";
 import { useStore } from "../context/StoreContext";
-import {
-  FALLBACK_IMG,
-  formatMoney,
-  getDiscountPercent,
-  getProductCategory,
-} from "../lib/api";
+import { FALLBACK_IMG, formatMoney, getDiscountPercent, getProductCategory } from "../lib/api";
 
 export default function ProductCard({ product }) {
   const navigate = useNavigate();
@@ -30,7 +25,7 @@ export default function ProductCard({ product }) {
           />
         </Link>
         <span className="discount-tag">
-          {discount > 0 ? `${discount}% OFF` : product.badge || "DIWALI DEAL"}
+          {discount > 0 ? `${discount}% OFF` : product.badge || "HOT DEAL"}
         </span>
         <button
           type="button"
@@ -54,11 +49,7 @@ export default function ProductCard({ product }) {
           )}
         </div>
         <div className="product-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => addToCart(product.id)}
-          >
+          <button type="button" className="btn btn-ghost" onClick={() => addToCart(product.id)}>
             <ShoppingCart size={13} />
             <span>Add</span>
           </button>
