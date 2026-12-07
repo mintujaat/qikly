@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../context/StoreContext";
 import { apiFetch } from "../lib/api";
 
-export default function AuthPage() {
+export default function AuthPage({ defaultMode = "login" }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { publicConfig, refreshMe, showToast } = useStore();
-  const [mode, setMode] = useState(params.get("ref") ? "signup" : "login");
+  const [mode, setMode] = useState(params.get("ref") ? "signup" : defaultMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [referralCode, setReferralCode] = useState(params.get("ref") || "");
   const [busy, setBusy] = useState(false);
@@ -19,10 +20,13 @@ export default function AuthPage() {
   const nextPath = params.get("next") || "/";
 
   useEffect(() => {
+    setMode(params.get("ref") ? "signup" : defaultMode);
+  }, [defaultMode, params]);
+
+  useEffect(() => {
     if (!publicConfig?.googleClientId) return;
     let cancelled = false;
     let tries = 0;
-
     function initGis() {
       if (cancelled) return;
       if (window.google?.accounts?.id && googleBtnRef.current) {
@@ -35,16 +39,13 @@ export default function AuthPage() {
               try {
                 await apiFetch("/api/auth/google", {
                   method: "POST",
-                  body: JSON.stringify({
-                    credential: response.credential,
-                    referralCode,
-                  }),
+                  body: JSON.stringify({ credential: response.credential }),
                 });
                 await refreshMe();
                 showToast("Signed in with Google!");
                 navigate(nextPath);
               } catch (err) {
-                showToast(err.message || "Google sign-in failed.");
+                showToast(err.message);
               } finally {
                 setBusy(false);
               }
@@ -56,7 +57,6 @@ export default function AuthPage() {
             theme: "outline",
             size: "large",
             text: "continue_with",
-            shape: "rectangular",
             width: Math.min(360, googleBtnRef.current.offsetWidth || 320),
           });
           setGisReady(true);
@@ -68,23 +68,16 @@ export default function AuthPage() {
         setTimeout(initGis, 250);
       }
     }
-
     initGis();
     return () => {
       cancelled = true;
     };
-  }, [publicConfig?.googleClientId, referralCode, nextPath, navigate, refreshMe, showToast]);
+  }, [publicConfig?.googleClientId, nextPath, navigate, refreshMe, showToast]);
 
   function handleSupabaseGoogleFallback() {
-    if (!publicConfig?.supabaseUrl) {
-      return showToast("Google Sign-In is not configured yet.");
-    }
-    const redirectTo =
-      publicConfig.supabaseAuthCallbackUrl || `${window.location.origin}/auth/callback`;
-    const url = `${publicConfig.supabaseUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
-      redirectTo
-    )}`;
-    window.location.href = url;
+    if (!publicConfig?.supabaseUrl) return showToast("Google Sign-In is not configured.");
+    const redirectTo = publicConfig.supabaseAuthCallbackUrl || `${window.location.origin}/auth/callback`;
+    window.location.href = `${publicConfig.supabaseUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
   }
 
   async function onSubmit(e) {
@@ -92,11 +85,10 @@ export default function AuthPage() {
     setBusy(true);
     try {
       const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
-      const body =
-        mode === "login" ? { email, password } : { name, email, password, referralCode };
+      const body = mode === "login" ? { email, password } : { name, email, phone, password, referralCode };
       await apiFetch(endpoint, { method: "POST", body: JSON.stringify(body) });
       await refreshMe();
-      showToast(mode === "login" ? "Welcome back!" : "Account created successfully!");
+      showToast(mode === "login" ? "Welcome back!" : "Account created!");
       navigate(nextPath);
     } catch (err) {
       showToast(err.message);
@@ -109,125 +101,67 @@ export default function AuthPage() {
     <div className="container page-wrap" style={{ maxWidth: 440 }}>
       <div className="card card-pad" style={{ marginTop: 12 }}>
         <div style={{ textAlign: "center", marginBottom: 16 }}>
-          <div className="brand-mark" style={{ margin: "0 auto 10px", width: 46, height: 46, fontSize: 22 }}>
-            Q
-          </div>
-          <h1 className="page-title" style={{ margin: 0 }}>
-            {mode === "login" ? "Welcome Back" : "Create Your Account"}
-          </h1>
+          <div className="brand-mark" style={{ margin: "0 auto 10px", width: 46, height: 46, fontSize: 22 }}>Q</div>
+          <h1 className="page-title" style={{ margin: 0 }}>{mode === "login" ? "Login" : "Create Account"}</h1>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-            {mode === "login"
-              ? "Sign in to access your cart, wallet & orders."
-              : "Join Qikly Shop for fast mobile checkout."}
+            {mode === "login" ? "Sign in to manage orders, addresses & wishlist." : "Join Qikly Shop in seconds."}
           </p>
         </div>
 
-        {/* Google Sign-In Button */}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-          <div
-            ref={googleBtnRef}
-            style={{ width: "100%", display: gisReady ? "flex" : "none", justifyContent: "center" }}
-          />
+          <div ref={googleBtnRef} style={{ width: "100%", display: gisReady ? "flex" : "none", justifyContent: "center" }} />
           {!gisReady && (
-            <button
-              type="button"
-              className="btn btn-google btn-full"
-              onClick={handleSupabaseGoogleFallback}
-              disabled={busy}
-            >
-              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-                <path
-                  fill="#FFC107"
-                  d="M43.6 20.5H42V20H24v8h11.3C33.6 32.6 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
-                />
-                <path
-                  fill="#FF3D00"
-                  d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
-                />
-                <path
-                  fill="#4CAF50"
-                  d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
-                />
-                <path
-                  fill="#1976D2"
-                  d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.4-.4-3.5z"
-                />
-              </svg>
-              <span>Continue with Google</span>
+            <button type="button" className="btn btn-google btn-full" onClick={handleSupabaseGoogleFallback} disabled={busy}>
+              Continue with Google
             </button>
           )}
         </div>
 
-        <div className="divider-or">OR CONTINUE WITH EMAIL</div>
+        <div className="divider-or">OR</div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 14 }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${mode === "login" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setMode("login")}
-          >
+          <Link to="/login" className={`btn btn-sm ${mode === "login" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("login")}>
             Login
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${mode === "signup" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setMode("signup")}
-          >
-            Sign Up
-          </button>
+          </Link>
+          <Link to="/register" className={`btn btn-sm ${mode === "signup" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("signup")}>
+            Register
+          </Link>
         </div>
 
         <form onSubmit={onSubmit} className="form-stack">
           {mode === "signup" && (
-            <div className="field">
-              <label>Full Name</label>
-              <input
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your full name"
-                required
-              />
-            </div>
+            <>
+              <div className="field">
+                <label>Full Name</label>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label>Mobile Number</label>
+                <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" />
+              </div>
+            </>
           )}
-
           <div className="field">
             <label>Email Address</label>
-            <input
-              type="email"
-              className="input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              required
-            />
+            <input type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
-
           <div className="field">
-            <label>Password</label>
-            <input
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              minLength={6}
-              required
-            />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label style={{ margin: 0 }}>Password</label>
+              {mode === "login" && (
+                <Link to="/forgot-password" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600 }}>
+                  Forgot password?
+                </Link>
+              )}
+            </div>
+            <input type="password" className="input" style={{ marginTop: 5 }} value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required />
           </div>
-
           {mode === "signup" && (
             <div className="field">
               <label>Referral Code (Optional)</label>
-              <input
-                className="input"
-                value={referralCode}
-                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                placeholder="QIKLY..."
-              />
+              <input className="input" value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} />
             </div>
           )}
-
           <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
             {busy ? "Please wait…" : mode === "login" ? "Login" : "Create Account"}
           </button>

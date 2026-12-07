@@ -12,14 +12,7 @@ export default function SupportModal() {
 
   useEffect(() => {
     if (chatOpen && messages.length === 0) {
-      setMessages([
-        {
-          role: "model",
-          text:
-            chatbot?.intro ||
-            "Hi! Main Qikly Support hoon. Products, orders, delivery ya wallet ke baare mein pooch sakte ho.",
-        },
-      ]);
+      setMessages([{ role: "model", text: chatbot?.intro || "Hi! How can I help you today?" }]);
     }
   }, [chatOpen, chatbot, messages.length]);
 
@@ -41,7 +34,7 @@ export default function SupportModal() {
         method: "POST",
         body: JSON.stringify({ message: text, history: messages.slice(-6) }),
       });
-      setMessages((prev) => [...prev, { role: "model", text: res.answer || "Jawab nahi mil saka." }]);
+      setMessages((prev) => [...prev, { role: "model", text: res.answer || "How can I help?" }]);
     } catch (err) {
       setMessages((prev) => [...prev, { role: "model", text: err.message }]);
     } finally {
@@ -95,11 +88,7 @@ export default function SupportModal() {
               {m.text}
             </div>
           ))}
-          {sending && (
-            <div className="muted" style={{ fontSize: 12.5, padding: "4px 8px" }}>
-              Typing…
-            </div>
-          )}
+          {sending && <div className="muted" style={{ fontSize: 12.5 }}>Typing…</div>}
         </div>
 
         <form onSubmit={onSubmit} className="drawer-foot" style={{ display: "flex", gap: 8 }}>
@@ -107,7 +96,7 @@ export default function SupportModal() {
             className="input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about products, orders…"
+            placeholder="Ask about products, delivery, COD…"
             style={{ flex: 1 }}
           />
           <button type="submit" className="btn btn-primary" disabled={sending} style={{ padding: "11px 14px" }}>

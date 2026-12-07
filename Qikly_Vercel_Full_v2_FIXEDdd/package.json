@@ -1,6 +1,6 @@
 {
-  "name": "qikly-shop",
-  "version": "3.0.0",
+  "name": "qikly-ecommerce-master",
+  "version": "4.0.0",
   "private": true,
   "engines": {
     "node": ">=20"

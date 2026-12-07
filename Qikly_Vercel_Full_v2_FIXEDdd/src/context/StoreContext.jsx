@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { apiFetch, formatMoney } from "../lib/api";
+import { apiFetch } from "../lib/api";
 
 const StoreContext = createContext(null);
 
-const CART_KEY = "qikly_shop_cart_v3";
-const WISH_KEY = "qikly_shop_wish_v3";
-const THEME_KEY = "qikly_shop_theme_v3";
+const CART_KEY = "qikly_master_cart_v1";
+const WISH_KEY = "qikly_master_wish_v1";
+const RECENT_KEY = "qikly_master_recent_v1";
+const SEARCH_KEY = "qikly_master_searches_v1";
+const THEME_KEY = "qikly_master_theme_v1";
 
 export function StoreProvider({ children }) {
   const [publicData, setPublicData] = useState(null);
@@ -18,7 +20,6 @@ export function StoreProvider({ children }) {
   });
   const [loadingStore, setLoadingStore] = useState(true);
   const [me, setMe] = useState(null);
-  const [balance, setBalance] = useState(0);
   const [cart, setCart] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(CART_KEY) || "[]");
@@ -29,6 +30,20 @@ export function StoreProvider({ children }) {
   const [wishlist, setWishlist] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(WISH_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [recentlyViewed, setRecentlyViewed] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [searchHistory, setSearchHistory] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(SEARCH_KEY) || "[]");
     } catch {
       return [];
     }
@@ -44,7 +59,7 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = setTimeout(() => setToastMsg(""), 2800);
+    const t = setTimeout(() => setToastMsg(""), 3000);
     return () => clearTimeout(t);
   }, [toastMsg]);
 
@@ -61,6 +76,14 @@ export function StoreProvider({ children }) {
     localStorage.setItem(WISH_KEY, JSON.stringify(wishlist));
   }, [wishlist]);
 
+  useEffect(() => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recentlyViewed));
+  }, [recentlyViewed]);
+
+  useEffect(() => {
+    localStorage.setItem(SEARCH_KEY, JSON.stringify(searchHistory));
+  }, [searchHistory]);
+
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }, []);
@@ -74,7 +97,7 @@ export function StoreProvider({ children }) {
       setPublicData(data);
       setPublicConfig((prev) => ({ ...prev, ...cfg }));
       if (data?.settings?.siteName) {
-        document.title = `${data.settings.siteName} — Online Store`;
+        document.title = data.settings.seo?.title || `${data.settings.siteName} — Online Store`;
       }
     } catch (e) {
       showToast(e.message || "Could not load store.");
@@ -86,16 +109,37 @@ export function StoreProvider({ children }) {
   const refreshMe = useCallback(async () => {
     try {
       const res = await apiFetch("/api/auth/me");
-      if (res.authenticated) {
+      if (res.authenticated && res.user) {
         setMe(res.user);
-        setBalance(Number(res.balance || 0));
+        // Merge guest cart with server cart
+        try {
+          const [serverCartRes, serverWishRes] = await Promise.all([
+            apiFetch("/api/cart"),
+            apiFetch("/api/wishlist"),
+          ]);
+          const serverCart = serverCartRes.items || [];
+          setCart((guestCart) => {
+            const merged = [...serverCart];
+            guestCart.forEach((g) => {
+              const idx = merged.findIndex(
+                (m) => m.productId === g.productId && m.size === (g.size || "") && m.color === (g.color || "")
+              );
+              if (idx >= 0) merged[idx] = { ...merged[idx], qty: Math.min(20, Math.max(merged[idx].qty, g.qty)) };
+              else merged.push(g);
+            });
+            apiFetch("/api/cart", { method: "PUT", body: JSON.stringify({ items: merged }) }).catch(() => {});
+            return merged;
+          });
+          setWishlist((guestWish) => {
+            const mergedWish = Array.from(new Set([...(serverWishRes.items || []), ...guestWish]));
+            return mergedWish;
+          });
+        } catch {}
       } else {
         setMe(null);
-        setBalance(0);
       }
     } catch {
       setMe(null);
-      setBalance(0);
     }
   }, []);
 
@@ -104,44 +148,90 @@ export function StoreProvider({ children }) {
     refreshMe();
   }, [refreshStore, refreshMe]);
 
-  const products = useMemo(() => {
-    const raw = publicData?.products || [];
-    return raw.map((p) => ({
-      ...p,
-      amount: Number(p.amount || 0),
-      mrp: Number(p.mrp || 0),
-    }));
-  }, [publicData]);
+  const products = useMemo(() => publicData?.products || [], [publicData]);
+  const categories = useMemo(() => publicData?.categories || [], [publicData]);
+  const banners = useMemo(() => publicData?.banners || [], [publicData]);
+  const settings = useMemo(() => publicData?.settings || {}, [publicData]);
 
-  const addToCart = useCallback(
-    (productId) => {
-      setCart((prev) => {
-        const idx = prev.findIndex((i) => i.id === productId);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = { ...copy[idx], qty: Math.min(10, copy[idx].qty + 1) };
-          return copy;
-        }
-        return [...prev, { id: productId, qty: 1 }];
-      });
-      showToast("Added to shopping bag");
+  const syncCartToServer = useCallback(
+    (nextCart) => {
+      if (me) {
+        apiFetch("/api/cart", { method: "PUT", body: JSON.stringify({ items: nextCart }) }).catch(() => {});
+      }
     },
-    [showToast]
+    [me]
   );
 
-  const updateCartQty = useCallback((productId, delta) => {
-    setCart((prev) =>
-      prev
-        .map((item) => (item.id === productId ? { ...item, qty: item.qty + delta } : item))
-        .filter((item) => item.qty > 0)
-    );
-  }, []);
+  const addToCart = useCallback(
+    (product, opts = {}) => {
+      const pid = typeof product === "string" ? product : product.id;
+      const prodObj = products.find((p) => p.id === pid) || (typeof product === "object" ? product : null);
+      if (prodObj && prodObj.stock <= 0) {
+        showToast("This product is currently out of stock.");
+        return false;
+      }
+      const size = opts.size || prodObj?.variants?.sizes?.[0] || "";
+      const color = opts.color || prodObj?.variants?.colors?.[0] || "";
+      const addQty = Math.max(1, Number(opts.qty || 1));
 
-  const removeFromCart = useCallback((productId) => {
-    setCart((prev) => prev.filter((item) => item.id !== productId));
-  }, []);
+      setCart((prev) => {
+        const idx = prev.findIndex(
+          (i) => i.productId === pid && (i.size || "") === size && (i.color || "") === color
+        );
+        let next;
+        if (idx >= 0) {
+          const maxAllowed = prodObj ? Math.min(20, prodObj.stock) : 20;
+          next = [...prev];
+          next[idx] = { ...next[idx], qty: Math.min(maxAllowed, next[idx].qty + addQty) };
+        } else {
+          next = [...prev, { productId: pid, size, color, qty: addQty }];
+        }
+        syncCartToServer(next);
+        return next;
+      });
+      showToast("Added to shopping bag");
+      return true;
+    },
+    [products, syncCartToServer, showToast]
+  );
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const updateCartQty = useCallback(
+    (productId, size, color, delta) => {
+      const prodObj = products.find((p) => p.id === productId);
+      setCart((prev) => {
+        const next = prev
+          .map((item) => {
+            if (item.productId === productId && (item.size || "") === (size || "") && (item.color || "") === (color || "")) {
+              const maxAllowed = prodObj ? Math.min(20, prodObj.stock) : 20;
+              return { ...item, qty: Math.min(maxAllowed, item.qty + delta) };
+            }
+            return item;
+          })
+          .filter((item) => item.qty > 0);
+        syncCartToServer(next);
+        return next;
+      });
+    },
+    [products, syncCartToServer]
+  );
+
+  const removeFromCart = useCallback(
+    (productId, size = "", color = "") => {
+      setCart((prev) => {
+        const next = prev.filter(
+          (i) => !(i.productId === productId && (i.size || "") === size && (i.color || "") === color)
+        );
+        syncCartToServer(next);
+        return next;
+      });
+    },
+    [syncCartToServer]
+  );
+
+  const clearCart = useCallback(() => {
+    setCart([]);
+    syncCartToServer([]);
+  }, [syncCartToServer]);
 
   const toggleWishlist = useCallback(
     (productId) => {
@@ -150,14 +240,29 @@ export function StoreProvider({ children }) {
         showToast(exists ? "Removed from wishlist" : "Saved to wishlist");
         return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
       });
+      if (me) {
+        apiFetch("/api/wishlist/toggle", { method: "POST", body: JSON.stringify({ productId }) }).catch(() => {});
+      }
     },
-    [showToast]
+    [me, showToast]
   );
+
+  const trackViewed = useCallback((productId) => {
+    setRecentlyViewed((prev) => [productId, ...prev.filter((id) => id !== productId)].slice(0, 10));
+  }, []);
+
+  const recordSearch = useCallback((term) => {
+    const t = String(term || "").trim();
+    if (!t) return;
+    setSearchHistory((prev) => [t, ...prev.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8));
+  }, []);
+
+  const clearSearchHistory = useCallback(() => setSearchHistory([]), []);
 
   const cartItems = useMemo(() => {
     return cart
       .map((item) => {
-        const product = products.find((p) => p.id === item.id);
+        const product = products.find((p) => p.id === item.productId);
         return product ? { ...item, product } : null;
       })
       .filter(Boolean);
@@ -168,109 +273,34 @@ export function StoreProvider({ children }) {
     [cartItems]
   );
 
-  const cartTotal = useMemo(
+  const cartSubtotal = useMemo(
     () => cartItems.reduce((sum, item) => sum + Number(item.product.amount) * Number(item.qty), 0),
     [cartItems]
   );
 
-  const buySingleProduct = useCallback(
-    async (product, navigate) => {
-      if (!me) {
-        showToast("Please login first to place your order.");
-        navigate(`/auth?next=${encodeURIComponent(window.location.pathname)}`);
-        return false;
-      }
-      if (balance < Number(product.amount)) {
-        const diff = Number(product.amount) - balance;
-        showToast(`Add ${formatMoney(diff)} more to your wallet.`);
-        navigate("/wallet");
-        return false;
-      }
-      try {
-        showToast("Placing your order…");
-        const r = await apiFetch("/api/orders/buy", {
-          method: "POST",
-          body: JSON.stringify({ productId: product.id }),
-        });
-        setBalance(Number(r.balance || 0));
-        removeFromCart(product.id);
-        showToast("Order placed successfully!");
-        navigate("/orders");
-        return true;
-      } catch (e) {
-        showToast(e.message || "Could not place order.");
-        return false;
-      }
-    },
-    [me, balance, showToast, removeFromCart]
-  );
-
-  const checkoutCart = useCallback(
-    async (navigate) => {
-      if (!cartItems.length) {
-        showToast("Your shopping bag is empty.");
-        return false;
-      }
-      if (!me) {
-        setCartOpen(false);
-        showToast("Please login to checkout.");
-        navigate("/auth?next=/");
-        return false;
-      }
-      if (balance < cartTotal) {
-        setCartOpen(false);
-        showToast(`Add ${formatMoney(cartTotal - balance)} more to your wallet.`);
-        navigate("/wallet");
-        return false;
-      }
-      try {
-        for (const item of cartItems) {
-          for (let i = 0; i < item.qty; i++) {
-            await apiFetch("/api/orders/buy", {
-              method: "POST",
-              body: JSON.stringify({ productId: item.product.id }),
-            });
-          }
-        }
-        clearCart();
-        setCartOpen(false);
-        await refreshMe();
-        showToast("All items ordered successfully!");
-        navigate("/orders");
-        return true;
-      } catch (e) {
-        showToast(e.message || "Checkout failed.");
-        return false;
-      }
-    },
-    [cartItems, me, balance, cartTotal, clearCart, refreshMe, showToast]
-  );
-
   const logout = useCallback(async () => {
-    try {
-      await apiFetch("/api/auth/logout", { method: "POST", body: "{}" });
-      setMe(null);
-      setBalance(0);
-      showToast("Logged out.");
-    } catch (e) {
-      showToast(e.message);
-    }
+    await apiFetch("/api/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
+    setMe(null);
+    showToast("Logged out.");
   }, [showToast]);
 
   const value = {
     publicData,
     publicConfig,
-    settings: publicData?.settings || {},
-    chatbot: publicData?.chatbot || { name: "Qikly Support", intro: "Hi! How can I help you today?" },
+    settings,
+    banners,
+    categories,
     products,
+    chatbot: publicData?.chatbot || { name: "Qikly Support", intro: "Hi! How can I help?" },
     loadingStore,
     me,
-    balance,
-    setBalance,
+    cart,
     cartItems,
     cartCount,
-    cartTotal,
+    cartSubtotal,
     wishlist,
+    recentlyViewed,
+    searchHistory,
     theme,
     toggleTheme,
     cartOpen,
@@ -286,8 +316,9 @@ export function StoreProvider({ children }) {
     removeFromCart,
     clearCart,
     toggleWishlist,
-    buySingleProduct,
-    checkoutCart,
+    trackViewed,
+    recordSearch,
+    clearSearchHistory,
     logout,
   };
 

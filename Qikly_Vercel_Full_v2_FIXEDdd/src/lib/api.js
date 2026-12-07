@@ -23,21 +23,8 @@ export async function apiFetch(url, options = {}) {
     },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
-  }
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
-}
-
-export function getProductCategory(p) {
-  if (p?.category && String(p.category).trim()) return String(p.category).trim();
-  const text = `${p?.title || ""} ${p?.description || ""}`.toLowerCase();
-  if (/phone|mobile|laptop|earbud|watch|electronic|speaker|tablet|headphone/.test(text)) return "Electronics";
-  if (/dress|shirt|jean|fashion|shoe|sandal|hoodie|bag|backpack/.test(text)) return "Fashion";
-  if (/beauty|makeup|skincare|perfume/.test(text)) return "Beauty";
-  if (/home|kitchen|lamp|decor|light|chair|mug/.test(text)) return "Home";
-  if (/toy|game|kids/.test(text)) return "Kids";
-  return "Deals";
 }
 
 export function getDiscountPercent(amount, mrp) {

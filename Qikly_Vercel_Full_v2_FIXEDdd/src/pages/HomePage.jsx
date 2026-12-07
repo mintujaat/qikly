@@ -1,233 +1,245 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Cloud, Search, Send, ShieldCheck, X, Zap } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, ShieldCheck, Sparkles, Star, Truck } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import ProductCard from "../components/ProductCard";
-import { getProductCategory } from "../lib/api";
+import { FALLBACK_IMG } from "../lib/api";
 
 export default function HomePage() {
-  const { settings, products, loadingStore, setCartOpen, wishlist } = useStore();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All");
-  const [sort, setSort] = useState("featured");
-  const [onlyWish, setOnlyWish] = useState(false);
+  const { banners, categories, products, recentlyViewed, loadingStore } = useStore();
+  const [slide, setSlide] = useState(0);
 
-  const categories = useMemo(() => {
-    const set = new Set(["All"]);
-    products.forEach((p) => set.add(getProductCategory(p)));
-    return Array.from(set);
+  useEffect(() => {
+    if (!banners.length) return;
+    const t = setInterval(() => setSlide((s) => (s + 1) % banners.length), 5500);
+    return () => clearInterval(t);
+  }, [banners.length]);
+
+  const activeBanner = banners[slide] || {
+    badge: "NEW COLLECTION",
+    title: "Upgrade Your Everyday Tech & Lifestyle",
+    subtitle: "Curated products across India with UPI, Cards & Cash on Delivery.",
+    ctaText: "Shop All Products",
+    ctaLink: "/products",
+  };
+
+  const trending = useMemo(() => {
+    const t = products.filter((p) => p.isTrending);
+    return (t.length ? t : products).slice(0, 4);
   }, [products]);
 
-  const filtered = useMemo(() => {
-    let rows = [...products];
-    if (onlyWish) rows = rows.filter((p) => wishlist.includes(p.id));
-    if (category !== "All") rows = rows.filter((p) => getProductCategory(p) === category);
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      rows = rows.filter((p) =>
-        `${p.title || ""} ${p.description || ""} ${getProductCategory(p)}`.toLowerCase().includes(q)
-      );
-    }
-    if (sort === "low") rows.sort((a, b) => a.amount - b.amount);
-    if (sort === "high") rows.sort((a, b) => b.amount - a.amount);
-    if (sort === "name") rows.sort((a, b) => String(a.title).localeCompare(String(b.title)));
-    return rows;
-  }, [products, onlyWish, wishlist, category, query, sort]);
+  const bestsellers = useMemo(() => {
+    const b = products.filter((p) => p.isBestseller);
+    return (b.length ? b : products).slice(0, 4);
+  }, [products]);
+
+  const newArrivals = useMemo(() => {
+    const n = products.filter((p) => p.isNewArrival);
+    return (n.length ? n : products).slice(0, 4);
+  }, [products]);
+
+  const recentProducts = useMemo(() => {
+    return recentlyViewed.map((id) => products.find((p) => p.id === id)).filter(Boolean).slice(0, 4);
+  }, [recentlyViewed, products]);
 
   return (
     <div className="container">
-      {/* Modern Store Hero */}
-      <section className="store-hero">
-        <div className="hero-pills">
-          <span className="hero-pill">⚡ EXPRESS DELIVERY</span>
-          <span className="hero-pill">VERIFIED DEALS</span>
+      {/* Dynamic Promotional Hero Slider */}
+      <section className="store-hero" style={{ position: "relative" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="hero-pill">{activeBanner.badge || "FEATURED"}</span>
+          {banners.length > 1 && (
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 30, height: 30, background: "rgba(255,255,255,0.16)", border: "none", color: "#fff" }}
+                onClick={() => setSlide((s) => (s - 1 + banners.length) % banners.length)}
+                aria-label="Previous slide"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 30, height: 30, background: "rgba(255,255,255,0.16)", border: "none", color: "#fff" }}
+                onClick={() => setSlide((s) => (s + 1) % banners.length)}
+                aria-label="Next slide"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
         </div>
-        <h1>{settings?.heroTitle || "Everyday Essentials, Unbeatable Prices"}</h1>
-        <p>
-          {settings?.heroText ||
-            "Shop curated electronics, fashion, gadgets & home essentials with instant Razorpay wallet checkout."}
-        </p>
-        <div className="hero-cta-row">
-          <a href="#catalog" className="btn btn-primary">
-            Shop Now
-          </a>
-          <button
-            type="button"
+        <h1>{activeBanner.title}</h1>
+        <p>{activeBanner.subtitle}</p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link to={activeBanner.ctaLink || "/products"} className="btn btn-primary">
+            {activeBanner.ctaText || "Shop Now"} <ArrowRight size={15} />
+          </Link>
+          <Link
+            to="/categories"
             className="btn btn-ghost"
-            onClick={() => setCartOpen(true)}
-            style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff", borderColor: "rgba(255,255,255,0.22)" }}
+            style={{ background: "rgba(255,255,255,0.14)", color: "#fff", borderColor: "rgba(255,255,255,0.22)" }}
           >
-            View Bag
-          </button>
+            Browse Categories
+          </Link>
         </div>
       </section>
 
-      {/* Search Bar */}
-      <div className="search-box">
-        <Search size={17} className="muted" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search earbuds, watches, lamps, bags…"
-          aria-label="Search products"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            style={{ background: "none", border: "none", color: "var(--muted)", padding: 4 }}
-            aria-label="Clear search"
-          >
-            <X size={16} />
-          </button>
-        )}
-      </div>
-
-      {/* Category Chips */}
-      <div className="chip-scroll" role="tablist" aria-label="Product categories">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`cat-chip ${!onlyWish && category === cat ? "active" : ""}`}
-            onClick={() => {
-              setOnlyWish(false);
-              setCategory(cat);
-            }}
-          >
-            {cat}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={`cat-chip ${onlyWish ? "active" : ""}`}
-          onClick={() => setOnlyWish((v) => !v)}
-        >
-          ❤️ Wishlist ({wishlist.length})
-        </button>
-      </div>
-
-      {/* Shop Catalog */}
-      <section id="catalog">
-        <div className="shop-toolbar">
-          <div>
-            <h2 className="section-heading">
-              {onlyWish ? "Saved Wishlist" : category === "All" ? "Featured Products" : category}
-            </h2>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {filtered.length} product{filtered.length === 1 ? "" : "s"}
-            </div>
-          </div>
-
-          <select
-            className="sort-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            aria-label="Sort products"
-          >
-            <option value="featured">Featured</option>
-            <option value="low">Price: Low to High</option>
-            <option value="high">Price: High to Low</option>
-            <option value="name">Name A–Z</option>
-          </select>
+      {/* Featured Categories */}
+      <section style={{ marginTop: 22 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+          <h2 className="section-heading">Shop by Category</h2>
+          <Link to="/categories" style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
+            View All →
+          </Link>
         </div>
-
-        {loadingStore ? (
-          <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
-            <div className="muted">Loading store catalog…</div>
-          </div>
-        ) : !filtered.length ? (
-          <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
-            <h3 style={{ margin: "0 0 6px" }}>No products found</h3>
-            <p className="muted" style={{ margin: "0 0 14px", fontSize: 13.5 }}>
-              Try another search keyword or switch category.
-            </p>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setQuery("");
-                setCategory("All");
-                setOnlyWish(false);
-              }}
+        <div className="chip-scroll">
+          {categories.map((c) => (
+            <Link
+              key={c.id}
+              to={`/products?category=${encodeURIComponent(c.name)}`}
+              className="card"
+              style={{ flex: "0 0 132px", overflow: "hidden", textAlign: "center" }}
             >
-              Reset Filters
-            </button>
-          </div>
+              <img
+                src={c.imageUrl || FALLBACK_IMG}
+                alt={c.name}
+                style={{ width: "100%", height: 84, objectFit: "cover" }}
+              />
+              <div style={{ padding: "8px 6px", fontWeight: 700, fontSize: 13 }}>{c.name}</div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Trending Products */}
+      <section style={{ marginTop: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 className="section-heading">Trending Now</h2>
+          <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
+            See All →
+          </Link>
+        </div>
+        {loadingStore ? (
+          <div className="card card-pad muted">Loading products…</div>
         ) : (
           <div className="product-grid">
-            {filtered.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {trending.map((p) => (
+              <ProductCard key={p.id} product={p} />
             ))}
           </div>
         )}
       </section>
 
-      {/* Store Highlights */}
-      <section className="trust-grid">
-        <div className="card trust-card">
-          <div className="trust-icon">
-            <Zap size={18} />
-          </div>
-          <div>
-            <h4>1-Tap Checkout</h4>
-            <p>Instant Razorpay & wallet checkout built for mobile.</p>
-          </div>
+      {/* Offer Strip */}
+      <section
+        className="card card-pad"
+        style={{
+          marginTop: 24,
+          background: "linear-gradient(135deg, rgba(79,70,229,0.12), rgba(37,99,235,0.12))",
+          border: "1px solid var(--border)",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <div>
+          <span className="hero-pill" style={{ background: "var(--primary)", color: "#fff" }}>
+            SPECIAL OFFER
+          </span>
+          <h3 style={{ margin: "6px 0 2px", fontFamily: "Plus Jakarta Sans, sans-serif" }}>
+            Extra 10% OFF with code WELCOME10
+          </h3>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Valid on orders above ₹499. Free express shipping included!
+          </p>
         </div>
-        <div className="card trust-card">
-          <div className="trust-icon">
-            <Send size={18} />
-          </div>
-          <div>
-            <h4>Live Deal Drops</h4>
-            <p>Fresh arrivals & updates posted live on Telegram.</p>
-          </div>
+        <Link to="/products" className="btn btn-primary btn-sm">
+          Claim Offer
+        </Link>
+      </section>
+
+      {/* Best Sellers */}
+      <section style={{ marginTop: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 className="section-heading">Best Sellers</h2>
+          <Link to="/products" style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
+            Explore All →
+          </Link>
         </div>
-        <div className="card trust-card">
-          <div className="trust-icon">
-            <Cloud size={18} />
-          </div>
-          <div>
-            <h4>Fast Media CDN</h4>
-            <p>Crisp product photos powered by Cloudflare R2.</p>
-          </div>
-        </div>
-        <div className="card trust-card">
-          <div className="trust-icon">
-            <ShieldCheck size={18} />
-          </div>
-          <div>
-            <h4>24×7 AI Support</h4>
-            <p>Instant help for product & order questions.</p>
-          </div>
+        <div className="product-grid">
+          {bestsellers.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
         </div>
       </section>
 
-      {/* Footer (Admin link hidden) */}
-      <footer className="site-footer">
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span className="brand-mark" style={{ width: 28, height: 28, fontSize: 14 }}>
-            Q
-          </span>
-          <strong style={{ color: "var(--text)" }}>{settings?.siteName || "Qikly Shop"}</strong>
+      {/* New Arrivals */}
+      <section style={{ marginTop: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 className="section-heading">New Arrivals</h2>
+          <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
+            Latest →
+          </Link>
         </div>
-        <p style={{ margin: "0 0 10px", maxWidth: 460 }}>
-          {settings?.tagline || "Smart everyday shopping with fast mobile checkout."}
-        </p>
-        <div className="footer-links-row">
-          <Link to="/orders">My Orders</Link>
-          <Link to="/wallet">Wallet</Link>
-          <Link to="/refer">Refer & Earn</Link>
-          <Link to="/support">Support</Link>
-          <Link to="/privacy">Privacy</Link>
-          <Link to="/terms">Terms</Link>
-          <Link to="/refund">Refunds</Link>
+        <div className="product-grid">
+          {newArrivals.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
         </div>
-        <div style={{ fontSize: 12, opacity: 0.78 }}>
-          © {new Date().getFullYear()} {settings?.siteName || "Qikly Shop"}.{" "}
-          {settings?.supportEmail ? `Support: ${settings.supportEmail}` : ""}
+      </section>
+
+      {/* Recently Viewed */}
+      {recentProducts.length > 0 && (
+        <section style={{ marginTop: 24 }}>
+          <h2 className="section-heading" style={{ marginBottom: 12 }}>
+            Recently Viewed
+          </h2>
+          <div className="product-grid">
+            {recentProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Trust & Testimonials */}
+      <section style={{ marginTop: 26 }}>
+        <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+          <div className="card card-pad" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <Truck size={22} style={{ color: "var(--accent)" }} />
+            <div>
+              <strong style={{ fontSize: 13.5 }}>Fast Delivery</strong>
+              <div className="muted" style={{ fontSize: 12 }}>Free above ₹499</div>
+            </div>
+          </div>
+          <div className="card card-pad" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <ShieldCheck size={22} style={{ color: "var(--success)" }} />
+            <div>
+              <strong style={{ fontSize: 13.5 }}>Secure Payments</strong>
+              <div className="muted" style={{ fontSize: 12 }}>UPI, Cards & COD</div>
+            </div>
+          </div>
+          <div className="card card-pad" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <Star size={22} style={{ color: "var(--warning)" }} />
+            <div>
+              <strong style={{ fontSize: 13.5 }}>Verified Reviews</strong>
+              <div className="muted" style={{ fontSize: 12 }}>4.7★ avg customer rating</div>
+            </div>
+          </div>
+          <div className="card card-pad" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <Sparkles size={22} style={{ color: "var(--accent)" }} />
+            <div>
+              <strong style={{ fontSize: 13.5 }}>7-Day Easy Returns</strong>
+              <div className="muted" style={{ fontSize: 12 }}>Hassle-free refunds</div>
+            </div>
+          </div>
         </div>
-      </footer>
+      </section>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export default function OrdersPage() {
       setLoading(false);
       return;
     }
-    apiFetch("/api/user/dashboard")
+    apiFetch("/api/orders")
       .then((d) => setOrders(d.orders || []))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -23,15 +23,10 @@ export default function OrdersPage() {
   if (!me) {
     return (
       <div className="container page-wrap">
-        <div className="card card-pad" style={{ textAlign: "center", padding: 32 }}>
-          <Package size={40} style={{ margin: "0 auto 10px", color: "var(--accent)" }} />
-          <h2 style={{ margin: "0 0 6px" }}>Login to view your orders</h2>
-          <p className="muted" style={{ margin: "0 0 16px", fontSize: 13.5 }}>
-            Track your purchases and order confirmations from one place.
-          </p>
-          <Link to="/auth?next=/orders" className="btn btn-primary">
-            Login / Sign Up
-          </Link>
+        <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
+          <Package size={42} style={{ margin: "0 auto 10px", color: "var(--accent)" }} />
+          <h2>Login to view your orders</h2>
+          <Link to="/login?next=/orders" className="btn btn-primary">Login</Link>
         </div>
       </div>
     );
@@ -39,63 +34,39 @@ export default function OrdersPage() {
 
   return (
     <div className="container page-wrap">
-      <h1 className="page-title">My Orders</h1>
-      <p className="muted" style={{ margin: "0 0 16px", fontSize: 13.5 }}>
-        All your confirmed orders & purchase history.
-      </p>
-
+      <h1 className="page-title">My Orders ({orders.length})</h1>
       {loading ? (
         <div className="card card-pad muted">Loading orders…</div>
       ) : !orders.length ? (
-        <div className="card card-pad" style={{ textAlign: "center", padding: 32 }}>
-          <h3 style={{ margin: "0 0 6px" }}>No orders yet</h3>
-          <p className="muted" style={{ margin: "0 0 16px", fontSize: 13.5 }}>
-            Explore the store and place your first order.
-          </p>
-          <Link to="/" className="btn btn-primary">
-            Browse Products
-          </Link>
+        <div className="card card-pad" style={{ textAlign: "center", padding: 36 }}>
+          <h3>No orders placed yet</h3>
+          <Link to="/products" className="btn btn-primary">Start Shopping</Link>
         </div>
       ) : (
-        <div className="form-stack">
-          {orders.map((order) => (
-            <div
-              key={order.id}
-              className="card card-pad"
-              style={{ display: "flex", gap: 12, alignItems: "center" }}
-            >
-              <img
-                src={order.imageUrl || FALLBACK_IMG}
-                alt={order.productTitle || "Order"}
-                style={{ width: 64, height: 64, borderRadius: 12, objectFit: "cover", flexShrink: 0 }}
-                onError={(e) => {
-                  e.currentTarget.src = FALLBACK_IMG;
-                }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
-                  <strong
-                    style={{
-                      fontSize: 14.5,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {order.productTitle || "Store Order"}
-                  </strong>
-                  <span className={`status-pill status-${order.status || "confirmed"}`}>
-                    {order.status || "confirmed"}
-                  </span>
-                </div>
-                <div style={{ fontWeight: 800, color: "var(--accent)", marginTop: 4 }}>
-                  {formatMoney(order.amount)}
-                </div>
-                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                  Ordered: {formatDate(order.createdAt)}
-                </div>
+        <div className="form-stack" style={{ marginTop: 12 }}>
+          {orders.map((o) => (
+            <Link key={o.id} to={`/orders/${encodeURIComponent(o.id)}`} className="card card-pad">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <strong>#{o.orderNumber}</strong>
+                <span className={`status-pill status-${String(o.orderStatus).toLowerCase().replace(/\s+/g, "-")}`}>
+                  {o.orderStatus}
+                </span>
               </div>
-            </div>
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <img
+                  src={o.items?.[0]?.imageUrl || FALLBACK_IMG}
+                  alt=""
+                  style={{ width: 54, height: 54, borderRadius: 10, objectFit: "cover" }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {o.items?.[0]?.productTitle || "Order"} {o.items?.length > 1 ? `+ ${o.items.length - 1} more` : ""}
+                  </div>
+                  <div className="muted" style={{ fontSize: 12 }}>{formatDate(o.createdAt)} • {o.paymentMethod.toUpperCase()}</div>
+                </div>
+                <strong style={{ color: "var(--accent)" }}>{formatMoney(o.totalAmount)}</strong>
+              </div>
+            </Link>
           ))}
         </div>
       )}
