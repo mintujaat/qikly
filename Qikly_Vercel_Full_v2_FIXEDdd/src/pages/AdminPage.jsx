@@ -316,21 +316,76 @@ export default function AdminPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiFetch("/api/admin/plan", { method: "POST", body: JSON.stringify(planForm) });
-              setPlanForm({ id: "", title: "", validDays: "1", price: "29", badge: "", description: "" });
-              showToast("Pass plan saved!");
-              loadAdmin();
+              try {
+                await apiFetch("/api/admin/plan", { method: "POST", body: JSON.stringify(planForm) });
+                setPlanForm({ id: "", title: "", validDays: "1", price: "29", badge: "", description: "" });
+                showToast("Pass plan saved!");
+                await loadAdmin();
+                await refreshOtt();
+              } catch (err) {
+                showToast(err.message);
+              }
             }}
             className="card card-pad form-stack"
           >
-            <h3 style={{ margin: 0 }}>Self-Serve Razorpay Pass Plans (/get-code)</h3>
+            <h3 style={{ margin: 0 }}>{planForm.id ? "Edit Pass Plan" : "Add Razorpay Pass Plan (/get-code)"}</h3>
             <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8 }}>
               <input className="input" placeholder="Plan Title" value={planForm.title} onChange={(e) => setPlanForm((p) => ({ ...p, title: e.target.value }))} required />
-              <input type="number" className="input" placeholder="Days" value={planForm.validDays} onChange={(e) => setPlanForm((p) => ({ ...p, validDays: e.target.value }))} required />
-              <input type="number" className="input" placeholder="Price (₹)" value={planForm.price} onChange={(e) => setPlanForm((p) => ({ ...p, price: e.target.value }))} required />
+              <input type="number" className="input" min="1" placeholder="Days" value={planForm.validDays} onChange={(e) => setPlanForm((p) => ({ ...p, validDays: e.target.value }))} required />
+              <input type="number" className="input" min="1" placeholder="Price (₹)" value={planForm.price} onChange={(e) => setPlanForm((p) => ({ ...p, price: e.target.value }))} required />
             </div>
-            <button type="submit" className="btn btn-primary btn-sm">Save Pass Plan</button>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
+              <input className="input" placeholder="Badge (e.g. POPULAR)" value={planForm.badge} onChange={(e) => setPlanForm((p) => ({ ...p, badge: e.target.value }))} />
+              <input className="input" placeholder="Description" value={planForm.description} onChange={(e) => setPlanForm((p) => ({ ...p, description: e.target.value }))} />
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="submit" className="btn btn-primary btn-sm">Save Pass Plan</button>
+              {planForm.id && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPlanForm({ id: "", title: "", validDays: "1", price: "29", badge: "", description: "" })}>
+                  Cancel Edit
+                </button>
+              )}
+            </div>
           </form>
+
+          <div className="card card-pad form-stack">
+            <h3 style={{ margin: 0 }}>Active Pass Plans ({(data.plans || []).length})</h3>
+            {(data.plans || []).map((pl) => (
+              <div key={pl.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                <div style={{ minWidth: 0 }}>
+                  <strong>{pl.title}</strong> {pl.badge && <span className="muted" style={{ fontSize: 11 }}>[{pl.badge}]</span>}
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    {formatMoney(pl.price)} • {pl.validDays} day(s) {pl.description ? `• ${pl.description}` : ""}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setPlanForm({ id: pl.id, title: pl.title, validDays: String(pl.validDays), price: String(pl.price), badge: pl.badge || "", description: pl.description || "" })}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={async () => {
+                      try {
+                        await apiFetch("/api/admin/plan/delete", { method: "POST", body: JSON.stringify({ id: pl.id }) });
+                        showToast("Plan deleted!");
+                        await loadAdmin();
+                        await refreshOtt();
+                      } catch (err) {
+                        showToast(err.message);
+                      }
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
 
           {(data.codes || []).map((c) => (
             <div key={c.code} className="card card-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -377,7 +432,7 @@ export default function AdminPage() {
           <input className="input" placeholder="Site Name" value={siteForm.siteName || ""} onChange={(e) => setSiteForm((s) => ({ ...s, siteName: e.target.value }))} />
           <div className="field">
             <label>Access Mode</label>
-            <select className="select" value={siteForm.accessMode || "free"} onChange={(e) => setSiteForm((s) => ({ ...s, accessMode: e.target.value }))}>
+            <select className="select" value={siteForm.accessMode || "code"} onChange={(e) => setSiteForm((s) => ({ ...s, accessMode: e.target.value }))}>
               <option value="free">Free & Open (No Code Required)</option>
               <option value="code">Access Code / Razorpay Pass Required</option>
             </select>

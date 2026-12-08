@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { apiFetch, I18N } from "../lib/api";
+import { apiFetch, I18N, VIEWER_SESSION_KEY, VIEWER_TOKEN_KEY } from "../lib/api";
 
 const OttContext = createContext(null);
 
@@ -26,7 +26,7 @@ const DEFAULT_PREFS = {
 };
 
 function formatCountdown(ms) {
-  if (ms <= 0) return "00:00";
+  if (ms <= 0) return "00m 00s";
   const totalSec = Math.floor(ms / 1000);
   const d = Math.floor(totalSec / 86400);
   const h = Math.floor((totalSec % 86400) / 3600);
@@ -37,6 +37,14 @@ function formatCountdown(ms) {
   return `${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
 }
 
+function readStoredSession() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VIEWER_SESSION_KEY) || "null");
+    if (raw?.expiresAt && new Date(raw.expiresAt).getTime() > Date.now()) return raw;
+  } catch {}
+  return null;
+}
+
 export function OttProvider({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,6 +52,7 @@ export function OttProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [toastMsg, setToastMsg] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [viewerSessionState, setViewerSessionState] = useState(() => readStoredSession());
   const [remainingText, setRemainingText] = useState("");
 
   const [myList, setMyList] = useState(() => {
@@ -93,6 +102,16 @@ export function OttProvider({ children }) {
     try {
       const res = await apiFetch("/api/public/ott");
       setData(res);
+      if (res?.viewerSession?.expiresAt) {
+        setViewerSessionState(res.viewerSession);
+        try { localStorage.setItem(VIEWER_SESSION_KEY, JSON.stringify(res.viewerSession)); } catch {}
+      } else if (res?.settings?.accessMode === "code" && !res?.viewerSession) {
+        setViewerSessionState(null);
+        try {
+          localStorage.removeItem(VIEWER_SESSION_KEY);
+          localStorage.removeItem(VIEWER_TOKEN_KEY);
+        } catch {}
+      }
       if (res?.settings?.siteName) document.title = `${res.settings.siteName} — Stream Movies & Series`;
     } catch (e) {
       showToast(e.message || "Could not load catalog.");
@@ -106,10 +125,10 @@ export function OttProvider({ children }) {
   }, [refreshOtt]);
 
   // Live countdown timer & automatic logout when access code expires (no manual Exit button)
+  const activeSession = data?.viewerSession || viewerSessionState;
   useEffect(() => {
-    const mode = data?.settings?.accessMode;
-    const expIso = data?.viewerSession?.expiresAt;
-    if (mode !== "code" || !expIso) {
+    const expIso = activeSession?.expiresAt;
+    if (!expIso) {
       setRemainingText("");
       return;
     }
@@ -123,8 +142,13 @@ export function OttProvider({ children }) {
         setRemainingText("00m 00s");
         if (!expiredHandled) {
           expiredHandled = true;
+          try {
+            localStorage.removeItem(VIEWER_SESSION_KEY);
+            localStorage.removeItem(VIEWER_TOKEN_KEY);
+          } catch {}
+          setViewerSessionState(null);
           apiFetch("/api/code/logout", { method: "POST", body: "{}" }).catch(() => {});
-          setData((prev) => (prev ? { ...prev, accessUnlocked: false, viewerSession: null } : prev));
+          setData((prev) => (prev ? { ...prev, accessUnlocked: prev?.settings?.accessMode !== "code", viewerSession: null } : prev));
           showToast("Your access code time has expired.");
           if (!location.pathname.startsWith("/admin") && location.pathname !== "/access" && location.pathname !== "/get-code") {
             navigate("/access", { replace: true });
@@ -138,7 +162,7 @@ export function OttProvider({ children }) {
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [data?.settings?.accessMode, data?.viewerSession?.expiresAt, location.pathname, navigate, showToast]);
+  }, [activeSession?.expiresAt, location.pathname, navigate, showToast]);
 
   const allMovies = useMemo(() => {
     const list = data?.movies || [];
@@ -198,8 +222,9 @@ export function OttProvider({ children }) {
     announcements: data?.announcements || [],
     plans: data?.plans || [],
     razorpayKeyId: data?.razorpayKeyId || "",
-    accessUnlocked: data?.accessUnlocked !== false,
-    viewerSession: data?.viewerSession || null,
+    accessUnlocked: !!activeSession || (!!data && data?.settings?.accessMode !== "code"),
+    viewerSession: activeSession,
+    setViewerSessionState,
     remainingText,
     movies: allMovies,
     series: allSeries,

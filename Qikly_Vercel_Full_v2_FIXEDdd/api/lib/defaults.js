@@ -2,7 +2,7 @@ const defaults = {
   settings: {
     siteName: "VEXION",
     tagline: "Cinema-Grade Original Movies, Web Series & Documentaries",
-    accessMode: "free", // "free" (no login at all) OR "code" (requires Access Code / Razorpay Pass)
+    accessMode: "code", // "free" (no login at all) OR "code" (requires Access Code / Razorpay Pass)
     streamProvider: "r2", // "r2" | "cloudflare_stream" | "bunny"
     maintenanceMode: false,
     supportEmail: "support@qikly.shop",

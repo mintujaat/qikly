@@ -20,9 +20,10 @@ import { ContactUsPage, HelpCenterPage, NotFoundPage, StaticDocPage } from "./pa
 import AdminPage from "./pages/AdminPage";
 
 export default function App() {
-  const { settings, toastMsg } = useOtt();
+  const { data, loading, settings, toastMsg, accessUnlocked } = useOtt();
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith("/admin");
+  const isAccessRoute = location.pathname === "/access" || location.pathname === "/get-code";
 
   if (settings?.maintenanceMode && !isAdminRoute) {
     return (
@@ -35,50 +36,60 @@ export default function App() {
     );
   }
 
+  const gateLocked = !isAdminRoute && !isAccessRoute && !accessUnlocked;
+
   return (
     <div className="ott-shell">
       <Navbar />
       <main style={{ flex: 1 }}>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/movies" element={<CatalogPage mode="movies" title="Movies" />} />
-          <Route path="/series" element={<CatalogPage mode="series" title="Web Series" />} />
-          <Route path="/tv-shows" element={<CatalogPage mode="tv" title="TV Shows" />} />
-          <Route path="/new-popular" element={<CatalogPage mode="new" title="New & Popular" />} />
-          <Route path="/trending" element={<CatalogPage mode="trending" title="Trending Now" />} />
-          <Route path="/top-10" element={<CatalogPage mode="top10" title="Top 10 in India" />} />
-          <Route path="/genres" element={<CatalogPage mode="genres" title="Browse Genres" />} />
-          <Route path="/genres/:slug" element={<CatalogPage mode="genres" title="Genre" />} />
-          <Route path="/kids" element={<CatalogPage mode="kids" title="Kids Section" />} />
+        {loading && !data && !isAdminRoute && !isAccessRoute ? (
+          <div className="container" style={{ maxWidth: 420, paddingTop: 36 }}>
+            <div className="card card-pad muted" style={{ textAlign: "center" }}>Loading {settings?.siteName || "VEXION"}…</div>
+          </div>
+        ) : gateLocked ? (
+          <AccessCodeGatePage />
+        ) : (
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/movies" element={<CatalogPage mode="movies" title="Movies" />} />
+            <Route path="/series" element={<CatalogPage mode="series" title="Web Series" />} />
+            <Route path="/tv-shows" element={<CatalogPage mode="tv" title="TV Shows" />} />
+            <Route path="/new-popular" element={<CatalogPage mode="new" title="New & Popular" />} />
+            <Route path="/trending" element={<CatalogPage mode="trending" title="Trending Now" />} />
+            <Route path="/top-10" element={<CatalogPage mode="top10" title="Top 10 in India" />} />
+            <Route path="/genres" element={<CatalogPage mode="genres" title="Browse Genres" />} />
+            <Route path="/genres/:slug" element={<CatalogPage mode="genres" title="Genre" />} />
+            <Route path="/kids" element={<CatalogPage mode="kids" title="Kids Section" />} />
 
-          <Route path="/movie/:id" element={<MovieDetailPage />} />
-          <Route path="/series/:id" element={<SeriesDetailPage />} />
-          <Route path="/series/:id/season/:seasonNum" element={<SeriesDetailPage />} />
-          <Route path="/watch/:type/:id" element={<WatchPlayerPage />} />
+            <Route path="/movie/:id" element={<MovieDetailPage />} />
+            <Route path="/series/:id" element={<SeriesDetailPage />} />
+            <Route path="/series/:id/season/:seasonNum" element={<SeriesDetailPage />} />
+            <Route path="/watch/:type/:id" element={<WatchPlayerPage />} />
 
-          <Route path="/search" element={<SearchPage />} />
-          <Route path="/my-list" element={<MyListPage />} />
-          <Route path="/continue-watching" element={<ContinueWatchingPage />} />
-          <Route path="/downloads" element={<DownloadsPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/my-list" element={<MyListPage />} />
+            <Route path="/continue-watching" element={<ContinueWatchingPage />} />
+            <Route path="/downloads" element={<DownloadsPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
 
-          <Route path="/access" element={<AccessCodeGatePage />} />
-          <Route path="/get-code" element={<GetCodePage />} />
+            <Route path="/access" element={<AccessCodeGatePage />} />
+            <Route path="/get-code" element={<GetCodePage />} />
 
-          <Route path="/help" element={<HelpCenterPage />} />
-          <Route path="/about" element={<StaticDocPage title="About Us" field="about" />} />
-          <Route path="/contact" element={<ContactUsPage />} />
-          <Route path="/privacy" element={<StaticDocPage title="Privacy Policy" field="privacy" />} />
-          <Route path="/terms" element={<StaticDocPage title="Terms & Conditions" field="terms" />} />
-          <Route path="/licensing" element={<StaticDocPage title="Content Licensing" field="licensing" />} />
+            <Route path="/help" element={<HelpCenterPage />} />
+            <Route path="/about" element={<StaticDocPage title="About Us" field="about" />} />
+            <Route path="/contact" element={<ContactUsPage />} />
+            <Route path="/privacy" element={<StaticDocPage title="Privacy Policy" field="privacy" />} />
+            <Route path="/terms" element={<StaticDocPage title="Terms & Conditions" field="terms" />} />
+            <Route path="/licensing" element={<StaticDocPage title="Content Licensing" field="licensing" />} />
 
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        )}
       </main>
-      {!isAdminRoute && <Footer />}
-      <BottomDock />
+      {!isAdminRoute && accessUnlocked && <Footer />}
+      {!isAdminRoute && accessUnlocked && <BottomDock />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );

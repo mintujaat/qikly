@@ -50,7 +50,7 @@ export default function SettingsPage() {
           type="button"
           className="btn btn-danger btn-sm"
           onClick={() => {
-            localStorage.clear();
+            ["vx_ott_mylist_v1", "vx_ott_cw_v1", "vx_ott_history_v1", "vx_ott_prefs_v1", "vx_ott_searches_v1", "vx_ott_downloads_v1"].forEach((k) => localStorage.removeItem(k));
             showToast("Local device data cleared.");
             window.location.reload();
           }}

@@ -141,7 +141,8 @@ function mapMovie(m) {
 }
 
 async function getViewerSession(req) {
-  const parsed = verifyToken(parseCookies(req)[VIEWER_COOKIE], "code", SESSION_SECRET);
+  const rawToken = parseCookies(req)[VIEWER_COOKIE] || String(req.headers["x-vexion-token"] || "").trim();
+  const parsed = verifyToken(rawToken, "code", SESSION_SECRET);
   if (!parsed) return null;
   const db = requireDb();
   const { data } = await db.from("access_codes").select("*").eq("code", parsed.id).maybeSingle();
@@ -270,6 +271,7 @@ app.get("/api/public/ott", async (req, res) => {
 
     const viewerSession = await getViewerSession(req).catch(() => null);
 
+    res.set("Cache-Control", "no-store");
     res.json({
       settings,
       razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
@@ -329,6 +331,7 @@ app.get("/api/stream/:type/:id", async (req, res) => {
     }
     if (!streamUrl) return res.status(404).json({ error: "Video stream unavailable." });
 
+    res.set("Cache-Control", "no-store");
     res.json({ ok: true, streamUrl, isHls: streamUrl.includes(".m3u8") });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -416,7 +419,10 @@ app.post("/api/code/redeem", async (req, res) => {
     let expMs = row.expires_at ? new Date(row.expires_at).getTime() : 0;
     if (row.status === "used") {
       const cur = await getViewerSession(req);
-      if (cur?.code === code && expMs > nowMs) return res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString() });
+      if (cur?.code === code && expMs > nowMs) {
+        const tok = createToken("code", code, expMs, SESSION_SECRET);
+        return res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString(), token: tok });
+      }
       return res.status(403).json({ error: expMs <= nowMs ? "This code has expired." : "Code already used on another device." });
     }
 
@@ -427,8 +433,9 @@ app.post("/api/code/redeem", async (req, res) => {
       .update({ status: "used", activated_at: new Date(nowMs).toISOString(), expires_at: new Date(expMs).toISOString() })
       .eq("code", code);
 
-    setCookie(res, VIEWER_COOKIE, createToken("code", code, expMs, SESSION_SECRET), days * 86400);
-    res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString() });
+    const tok = createToken("code", code, expMs, SESSION_SECRET);
+    setCookie(res, VIEWER_COOKIE, tok, days * 86400);
+    res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString(), token: tok });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -526,9 +533,9 @@ app.get("/api/admin/me", (req, res) => res.json({ authenticated: isAdmin(req) })
 app.get("/api/admin/data", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
-    const [settings, plans, catsRes, movRes, serRes, epRes, codesRes, annRes, wsRes, logsRes] = await Promise.all([
+    const [settings, plansRes, catsRes, movRes, serRes, epRes, codesRes, annRes, wsRes, logsRes] = await Promise.all([
       getConfigDoc("settings", defaults.settings),
-      getPlans(),
+      db.from("code_plans").select("*").order("sort_order", { ascending: true }).order("price", { ascending: true }),
       db.from("ott_categories").select("*").order("sort_order", { ascending: true }),
       db.from("movies").select("*").order("created_at", { ascending: false }),
       db.from("series").select("*").order("created_at", { ascending: false }),
@@ -543,9 +550,21 @@ app.get("/api/admin/data", guardAdmin, async (req, res) => {
     const totalViews = movies.reduce((s, m) => s + money(m.views), 0) + (epRes.data || []).reduce((s, e) => s + money(e.views), 0);
 
     res.set("Cache-Control", "no-store");
+    const adminPlans = (plansRes.data && plansRes.data.length)
+      ? plansRes.data.map((p) => ({
+          id: p.id,
+          title: p.title,
+          validDays: money(p.valid_days),
+          price: money(p.price),
+          badge: p.badge || "",
+          description: p.description || "",
+          active: p.active !== false,
+        }))
+      : defaults.plans;
+
     res.json({
       settings,
-      plans,
+      plans: adminPlans,
       r2: { configured: getR2Config().configured, bucket: getR2Config().bucket },
       telegram: { botConfigured: !!getTelegramEnv().token, groupConfigured: !!getTelegramEnv().groupId },
       categories: catsRes.data || [],
@@ -755,9 +774,10 @@ app.post("/api/admin/plan", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
     const b = req.body || {};
-    await db.from("code_plans").upsert(
+    const id = clean(b.id, 60) || `pass-${Date.now()}`;
+    const { error } = await db.from("code_plans").upsert(
       {
-        id: clean(b.id, 60) || `pass-${Date.now()}`,
+        id,
         title: clean(b.title, 100),
         valid_days: Math.max(1, money(b.validDays || 1)),
         price: Math.max(1, money(b.price || 29)),
@@ -767,6 +787,22 @@ app.post("/api/admin/plan", guardAdmin, async (req, res) => {
       },
       { onConflict: "id" }
     );
+    if (error) throw new Error(error.message);
+    await addAdminLog("save_plan", id, { title: b.title });
+    res.json({ ok: true, id });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/plan/delete", guardAdmin, async (req, res) => {
+  try {
+    const db = requireDb();
+    const id = clean(req.body.id, 60);
+    if (!id) return res.status(400).json({ error: "Plan ID required." });
+    const { error } = await db.from("code_plans").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    await addAdminLog("delete_plan", id);
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });

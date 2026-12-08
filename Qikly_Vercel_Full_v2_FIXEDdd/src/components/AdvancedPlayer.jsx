@@ -29,6 +29,7 @@ export default function AdvancedPlayer({
   onNextEpisode,
   onProgress,
   onEnded,
+  onRetry,
 }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
@@ -51,18 +52,27 @@ export default function AdvancedPlayer({
   const [showControls, setShowControls] = useState(true);
   const [isFs, setIsFs] = useState(false);
 
+  const validSubtitles = (subtitles || []).filter((s) => s && s.url);
+
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !src) return;
-    setErrorMsg("");
-    setBuffering(true);
-    setQualities([]);
-    setSelectedQuality(-1);
+    if (!v) return;
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+
+    if (!src) {
+      setBuffering(false);
+      setErrorMsg("Video stream URL is missing for this title.");
+      return;
+    }
+
+    setErrorMsg("");
+    setBuffering(true);
+    setQualities([]);
+    setSelectedQuality(-1);
 
     if (src.includes(".m3u8") && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
@@ -79,15 +89,20 @@ export default function AdvancedPlayer({
         if (resumeTime > 5) v.currentTime = resumeTime;
       });
       hls.on(Hls.Events.ERROR, (_, errData) => {
-        if (errData.fatal) setErrorMsg("Stream unavailable or network interrupted.");
+        if (errData.fatal) {
+          setBuffering(false);
+          setErrorMsg("HLS stream unavailable or blocked by CORS.");
+        }
       });
     } else {
       v.src = src;
+      v.load();
       const onLoaded = () => {
         setBuffering(false);
         if (resumeTime > 5 && v.duration > resumeTime) v.currentTime = resumeTime;
       };
       v.addEventListener("loadedmetadata", onLoaded, { once: true });
+      v.addEventListener("canplay", () => setBuffering(false), { once: true });
     }
 
     return () => {
@@ -122,8 +137,14 @@ export default function AdvancedPlayer({
   function togglePlay() {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
+    if (v.paused) {
+      v.play().catch((err) => {
+        setBuffering(false);
+        setErrorMsg(err?.message || "Unable to start playback. Check video format or R2 CORS.");
+      });
+    } else {
+      v.pause();
+    }
     bumpControls();
   }
 
@@ -185,11 +206,14 @@ export default function AdvancedPlayer({
         controlsList="nodownload"
         className="vx-player-video"
         onClick={handleVideoTap}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => { setPlaying(true); setBuffering(false); setErrorMsg(""); }}
         onPause={() => { setPlaying(false); setShowControls(true); }}
         onWaiting={() => setBuffering(true)}
         onCanPlay={() => setBuffering(false)}
-        onError={() => { setBuffering(false); setErrorMsg("Video unavailable or failed to load."); }}
+        onError={() => {
+          setBuffering(false);
+          setErrorMsg("Video unavailable or format unsupported on this browser.");
+        }}
         onTimeUpdate={(e) => {
           const ct = e.currentTarget.currentTime;
           const dur = e.currentTarget.duration || 0;
@@ -199,7 +223,7 @@ export default function AdvancedPlayer({
         }}
         onEnded={() => { if (onEnded) onEnded(); }}
       >
-        {subtitles.map((sub) => (
+        {validSubtitles.map((sub) => (
           <track
             key={sub.lang}
             kind="subtitles"
@@ -212,26 +236,41 @@ export default function AdvancedPlayer({
       </video>
 
       {buffering && !errorMsg && (
-        <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", background: "rgba(0,0,0,0.4)" }}>
-          <span style={{ fontSize: 13, fontWeight: 700 }}>Loading stream…</span>
+        <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", background: "rgba(0,0,0,0.35)" }}>
+          <span style={{ fontSize: 13, fontWeight: 700, background: "rgba(0,0,0,0.7)", padding: "6px 12px", borderRadius: 999 }}>
+            Loading stream…
+          </span>
         </div>
       )}
 
       {errorMsg && (
-        <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.85)", padding: 20, textAlign: "center" }}>
+        <div style={{ position: "absolute", inset: 0, zIndex: 10, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.88)", padding: 20, textAlign: "center" }}>
           <div>
             <strong style={{ color: "var(--primary)", display: "block", marginBottom: 6 }}>Video Unavailable</strong>
-            <div className="muted" style={{ fontSize: 13 }}>{errorMsg}</div>
+            <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>{errorMsg}</div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setErrorMsg("");
+                if (onRetry) onRetry();
+                else if (videoRef.current && src) {
+                  videoRef.current.load();
+                  videoRef.current.play().catch(() => {});
+                }
+              }}
+            >
+              Retry Stream
+            </button>
           </div>
         </div>
       )}
 
-      {/* Skip Intro / Skip Recap */}
       {(showSkipIntro || showSkipRecap) && (
         <button
           type="button"
           className="btn btn-ghost btn-sm"
-          style={{ position: "absolute", right: 14, bottom: 76, zIndex: 5, background: "rgba(0,0,0,0.8)" }}
+          style={{ position: "absolute", right: 14, bottom: 76, zIndex: 6, background: "rgba(0,0,0,0.8)" }}
           onClick={() => skip((showSkipIntro ? introEnd : recapEnd) - currentTime + 1)}
         >
           {showSkipIntro ? "Skip Intro" : "Skip Recap"} →
@@ -242,12 +281,39 @@ export default function AdvancedPlayer({
         className="vx-player-overlay"
         style={{ opacity: showControls || !playing ? 1 : 0, pointerEvents: showControls || !playing ? "auto" : "none" }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <strong style={{ fontSize: 13.5 }}>{title}</strong>
-          <span style={{ fontSize: 11, fontWeight: 800, color: "var(--primary)" }}>VEXION ADAPTIVE</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <strong style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</strong>
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>VEXION ADAPTIVE</span>
         </div>
 
-        <div>
+        {/* Center tap zone & big play button */}
+        <div
+          onClick={handleVideoTap}
+          style={{ flex: 1, display: "grid", placeItems: "center", cursor: "pointer", minHeight: 54 }}
+        >
+          {!playing && !errorMsg && (
+            <button
+              type="button"
+              aria-label="Play Video"
+              onClick={(e) => { e.stopPropagation(); togglePlay(); }}
+              style={{
+                width: 58,
+                height: 58,
+                borderRadius: 999,
+                border: "2px solid rgba(255,255,255,0.28)",
+                background: "rgba(229, 9, 20, 0.92)",
+                color: "#fff",
+                display: "grid",
+                placeItems: "center",
+                boxShadow: "0 8px 28px rgba(0,0,0,0.55)",
+              }}
+            >
+              <Play size={24} fill="currentColor" style={{ marginLeft: 2 }} />
+            </button>
+          )}
+        </div>
+
+        <div onClick={(e) => e.stopPropagation()}>
           <input
             type="range"
             min={0}
@@ -261,20 +327,20 @@ export default function AdvancedPlayer({
             className="vx-seek"
           />
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 5, marginTop: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <button type="button" className="vx-ctrl-btn play" onClick={togglePlay}>
                 {playing ? <Pause size={14} /> : <Play size={14} />}
               </button>
-              <button type="button" className="vx-ctrl-btn" onClick={() => skip(-10)}><RotateCcw size={13} /> 10s</button>
-              <button type="button" className="vx-ctrl-btn" onClick={() => skip(10)}>10s <RotateCw size={13} /></button>
-              <span style={{ fontSize: 11.5 }}>{formatDuration(currentTime)} / {formatDuration(duration)}</span>
+              <button type="button" className="vx-ctrl-btn" onClick={() => skip(-10)}><RotateCcw size={12} /> 10s</button>
+              <button type="button" className="vx-ctrl-btn" onClick={() => skip(10)}>10s <RotateCw size={12} /></button>
+              <span style={{ fontSize: 11 }}>{formatDuration(currentTime)} / {formatDuration(duration)}</span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
               {hasNextEpisode && onNextEpisode && (
                 <button type="button" className="vx-ctrl-btn" onClick={onNextEpisode}>
-                  <SkipForward size={13} /> Next Ep
+                  <SkipForward size={12} /> Next Ep
                 </button>
               )}
 
@@ -315,17 +381,19 @@ export default function AdvancedPlayer({
                 </select>
               )}
 
-              <button
-                type="button"
-                className="vx-ctrl-btn"
-                onClick={() => setActiveSub((s) => (s === "off" ? "en" : "off"))}
-                aria-label="Subtitles"
-              >
-                <Subtitles size={13} /> {activeSub === "off" ? "CC Off" : "CC On"}
-              </button>
+              {validSubtitles.length > 0 && (
+                <button
+                  type="button"
+                  className="vx-ctrl-btn"
+                  onClick={() => setActiveSub((s) => (s === "off" ? validSubtitles[0].lang : "off"))}
+                  aria-label="Subtitles"
+                >
+                  <Subtitles size={12} /> {activeSub === "off" ? "CC Off" : "CC On"}
+                </button>
+              )}
 
-              <button type="button" className="vx-ctrl-btn" onClick={toggleMute}>
-                {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              <button type="button" className="vx-ctrl-btn" onClick={toggleMute} aria-label="Mute">
+                {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
               </button>
 
               <input
@@ -343,23 +411,25 @@ export default function AdvancedPlayer({
                   }
                   setMuted(val === 0);
                 }}
-                style={{ width: 46 }}
+                className="vx-vol-slider"
+                style={{ width: 42 }}
                 aria-label="Volume"
               />
 
               <button
                 type="button"
                 className="vx-ctrl-btn"
+                aria-label="Picture in Picture"
                 onClick={() => {
                   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
                   else videoRef.current?.requestPictureInPicture?.().catch(() => {});
                 }}
               >
-                <PictureInPicture2 size={13} />
+                <PictureInPicture2 size={12} />
               </button>
 
-              <button type="button" className="vx-ctrl-btn" onClick={toggleFullscreen}>
-                {isFs ? <Minimize size={14} /> : <Maximize size={14} />}
+              <button type="button" className="vx-ctrl-btn" onClick={toggleFullscreen} aria-label="Fullscreen">
+                {isFs ? <Minimize size={13} /> : <Maximize size={13} />}
               </button>
             </div>
           </div>

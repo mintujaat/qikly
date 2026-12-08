@@ -2,11 +2,11 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2, Copy, KeyRound, Sparkles } from "lucide-react";
 import { useOtt } from "../context/OttContext";
-import { apiFetch, formatMoney } from "../lib/api";
+import { apiFetch, formatMoney, VIEWER_SESSION_KEY, VIEWER_TOKEN_KEY } from "../lib/api";
 
 export function AccessCodeGatePage() {
   const navigate = useNavigate();
-  const { refreshOtt, showToast } = useOtt();
+  const { refreshOtt, setViewerSessionState, showToast } = useOtt();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -14,7 +14,13 @@ export function AccessCodeGatePage() {
     e.preventDefault();
     setBusy(true);
     try {
-      await apiFetch("/api/code/redeem", { method: "POST", body: JSON.stringify({ code }) });
+      const res = await apiFetch("/api/code/redeem", { method: "POST", body: JSON.stringify({ code }) });
+      const sess = { code: res.code, expiresAt: res.expiresAt };
+      try {
+        if (res.token) localStorage.setItem(VIEWER_TOKEN_KEY, res.token);
+        localStorage.setItem(VIEWER_SESSION_KEY, JSON.stringify(sess));
+      } catch {}
+      setViewerSessionState(sess);
       await refreshOtt();
       showToast("Code verified! Streaming unlocked.");
       navigate("/");

@@ -1,6 +1,9 @@
 export const FALLBACK_POSTER =
   "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80";
 
+export const VIEWER_TOKEN_KEY = "vx_viewer_token";
+export const VIEWER_SESSION_KEY = "vx_viewer_session";
+
 export function formatMoney(n) {
   return `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
 }
@@ -22,11 +25,19 @@ export function formatDuration(sec) {
 }
 
 export async function apiFetch(url, options = {}) {
+  let token = "";
+  try {
+    token = localStorage.getItem(VIEWER_TOKEN_KEY) || "";
+  } catch {}
   const res = await fetch(url, {
     cache: "no-store",
     credentials: "same-origin",
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { "X-Vexion-Token": token } : {}),
+      ...(options.headers || {}),
+    },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);

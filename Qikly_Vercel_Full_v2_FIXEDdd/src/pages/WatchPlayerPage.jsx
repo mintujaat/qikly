@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowLeft, KeyRound, RefreshCw } from "lucide-react";
 import { useOtt } from "../context/OttContext";
 import AdvancedPlayer from "../components/AdvancedPlayer";
 import { apiFetch, FALLBACK_POSTER } from "../lib/api";
@@ -11,6 +11,7 @@ export default function WatchPlayerPage() {
   const { movies, series, accessUnlocked, continueWatching, saveProgress, prefs, showToast } = useOtt();
 
   const [streamUrl, setStreamUrl] = useState("");
+  const [streamError, setStreamError] = useState("");
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
 
@@ -58,7 +59,7 @@ export default function WatchPlayerPage() {
     return found?.currentTime || 0;
   }, [continueWatching, type, id]);
 
-  useEffect(() => {
+  const loadStream = useCallback(() => {
     if (!accessUnlocked) {
       setLocked(true);
       setLoading(false);
@@ -66,14 +67,26 @@ export default function WatchPlayerPage() {
     }
     setLocked(false);
     setLoading(true);
+    setStreamError("");
     apiFetch(`/api/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
-      .then((r) => setStreamUrl(r.streamUrl))
+      .then((r) => {
+        if (!r.streamUrl) throw new Error("No video URL returned from server.");
+        setStreamUrl(r.streamUrl);
+      })
       .catch((err) => {
-        if (err.message.toLowerCase().includes("access code")) setLocked(true);
-        else showToast(err.message);
+        if (err.message.toLowerCase().includes("access code")) {
+          setLocked(true);
+        } else {
+          setStreamError(err.message || "Could not load video stream.");
+          showToast(err.message);
+        }
       })
       .finally(() => setLoading(false));
   }, [type, id, accessUnlocked, showToast]);
+
+  useEffect(() => {
+    loadStream();
+  }, [loadStream]);
 
   if (locked) {
     return (
@@ -103,6 +116,16 @@ export default function WatchPlayerPage() {
         <div className="vx-player-box" style={{ display: "grid", placeItems: "center" }}>
           <span className="muted">Loading adaptive stream…</span>
         </div>
+      ) : streamError ? (
+        <div className="vx-player-box" style={{ display: "grid", placeItems: "center", padding: 20, textAlign: "center" }}>
+          <div>
+            <strong style={{ color: "var(--primary)", display: "block", marginBottom: 6 }}>Stream Error</strong>
+            <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>{streamError}</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={loadStream}>
+              <RefreshCw size={14} /> Retry
+            </button>
+          </div>
+        </div>
       ) : (
         <AdvancedPlayer
           src={streamUrl}
@@ -116,6 +139,7 @@ export default function WatchPlayerPage() {
           recapEnd={meta?.recapEnd || 0}
           hasNextEpisode={!!meta?.nextEpisode}
           onNextEpisode={() => meta?.nextEpisode && navigate(`/watch/episode/${encodeURIComponent(meta.nextEpisode.id)}`)}
+          onRetry={loadStream}
           onProgress={(ct, dur) => {
             if (meta) {
               saveProgress({
