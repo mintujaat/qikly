@@ -204,14 +204,18 @@ export default function AdminPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiFetch("/api/admin/movie", {
-                method: "POST",
-                body: JSON.stringify({ ...mov, genres: mov.genresText.split(",").map((x) => x.trim()).filter(Boolean) }),
-              });
-              setMov(EMPTY_MOVIE);
-              showToast("Movie saved!");
-              loadAdmin();
-              refreshOtt();
+              try {
+                await apiFetch("/api/admin/movie", {
+                  method: "POST",
+                  body: JSON.stringify({ ...mov, genres: mov.genresText.split(",").map((x) => x.trim()).filter(Boolean) }),
+                });
+                setMov(EMPTY_MOVIE);
+                showToast("Movie saved!");
+                await loadAdmin();
+                await refreshOtt();
+              } catch (err) {
+                showToast(err.message);
+              }
             }}
             className="card card-pad form-stack"
           >
@@ -248,7 +252,12 @@ export default function AdminPage() {
           {(data.movies || []).map((m) => (
             <div key={m.id} className="card card-pad" style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <img src={m.poster_url || FALLBACK_POSTER} alt="" style={{ width: 54, height: 76, borderRadius: 8, objectFit: "cover" }} />
-              <div style={{ flex: 1 }}><strong>{m.title}</strong><div className="muted" style={{ fontSize: 12 }}>{m.views || 0} views</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>{m.title}</strong>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {m.views || 0} views • {m.video_key ? "R2 Video ✅" : m.hls_url || m.video_url ? "URL ✅" : "No Video ⚠️"}
+                </div>
+              </div>
               <button type="button" className="btn btn-danger btn-sm" onClick={async () => { await apiFetch("/api/admin/delete-movie", { method: "POST", body: JSON.stringify({ id: m.id }) }); loadAdmin(); refreshOtt(); }}><Trash2 size={14} /></button>
             </div>
           ))}

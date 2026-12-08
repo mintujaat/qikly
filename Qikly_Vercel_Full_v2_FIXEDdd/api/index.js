@@ -650,10 +650,13 @@ app.post("/api/admin/movie", guardAdmin, async (req, res) => {
       updated_at: new Date().toISOString(),
     };
     if (!row.title) return res.status(400).json({ error: "Movie title is required." });
-    await db.from("movies").upsert(row, { onConflict: "id" });
+    const { error: movErr } = await db.from("movies").upsert(row, { onConflict: "id" });
+    if (movErr) throw new Error(movErr.message);
     await addAdminLog("save_movie", id, { title: row.title });
     if (b.notifyGroup !== false) {
-      await notifyTelegramGroup(`🎬 <b>${escHtml(row.title)}</b> (${escHtml(row.release_year)})\n${escHtml(row.description.slice(0, 240))}`, { photoUrl: row.poster_url, req });
+      try {
+        await notifyTelegramGroup(`🎬 <b>${escHtml(row.title)}</b> (${escHtml(row.release_year)})\n${escHtml(row.description.slice(0, 240))}`, { photoUrl: row.poster_url, req });
+      } catch {}
     }
     res.json({ ok: true, id });
   } catch (e) {
@@ -665,7 +668,8 @@ app.post("/api/admin/delete-movie", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
     const id = clean(req.body.id, 80);
-    await db.from("movies").delete().eq("id", id);
+    const { error: delErr } = await db.from("movies").delete().eq("id", id);
+    if (delErr) throw new Error(delErr.message);
     await addAdminLog("delete_movie", id);
     res.json({ ok: true });
   } catch (e) {
@@ -678,7 +682,7 @@ app.post("/api/admin/series", guardAdmin, async (req, res) => {
     const db = requireDb();
     const b = req.body || {};
     const id = clean(b.id, 80) || `ser_${Date.now()}`;
-    await db.from("series").upsert(
+    const { error: serErr } = await db.from("series").upsert(
       {
         id,
         title: clean(b.title, 180),
@@ -699,6 +703,7 @@ app.post("/api/admin/series", guardAdmin, async (req, res) => {
       },
       { onConflict: "id" }
     );
+    if (serErr) throw new Error(serErr.message);
     await addAdminLog("save_series", id, { title: b.title });
     res.json({ ok: true, id });
   } catch (e) {
@@ -716,7 +721,7 @@ app.post("/api/admin/episode", guardAdmin, async (req, res) => {
     await db.from("seasons").upsert({ id: seasonId, series_id: seriesId, season_number: seasonNumber, title: `Season ${seasonNumber}` }, { onConflict: "id" });
 
     const id = clean(b.id, 80) || `ep_${Date.now()}`;
-    await db.from("episodes").upsert(
+    const { error: epErr } = await db.from("episodes").upsert(
       {
         id,
         series_id: seriesId,
@@ -736,6 +741,7 @@ app.post("/api/admin/episode", guardAdmin, async (req, res) => {
       },
       { onConflict: "id" }
     );
+    if (epErr) throw new Error(epErr.message);
     await addAdminLog("save_episode", id, { seriesId, seasonNumber });
     res.json({ ok: true, id });
   } catch (e) {
@@ -813,12 +819,13 @@ app.post("/api/admin/announcement", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
     const b = req.body || {};
-    await db.from("announcements").insert({
+    const { error: annErr } = await db.from("announcements").insert({
       id: `ann_${Date.now()}`,
       title: clean(b.title, 160),
       message: clean(b.message, 800),
       type: clean(b.type, 30) || "release",
     });
+    if (annErr) throw new Error(annErr.message);
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
