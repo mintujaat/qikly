@@ -1,5 +1,5 @@
-export const FALLBACK_IMG =
-  "https://images.unsplash.com/photo-1607082348824-0a96f2a8b2f3?auto=format&fit=crop&w=900&q=80";
+export const FALLBACK_POSTER =
+  "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80";
 
 export function formatMoney(n) {
   return `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
@@ -10,6 +10,16 @@ export function formatDate(v) {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
+export function formatDuration(sec) {
+  const s = Math.floor(Number(sec || 0));
+  if (!Number.isFinite(s) || s <= 0) return "0:00";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
 export async function apiFetch(url, options = {}) {
@@ -27,13 +37,6 @@ export async function apiFetch(url, options = {}) {
   return data;
 }
 
-export function getDiscountPercent(amount, mrp) {
-  const a = Number(amount || 0);
-  const m = Number(mrp || 0);
-  if (m > a && a > 0) return Math.round(((m - a) / m) * 100);
-  return 0;
-}
-
 export function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -41,16 +44,4 @@ export function fileToDataUrl(file) {
     reader.onerror = () => reject(new Error("Could not read file."));
     reader.readAsDataURL(file);
   });
-}
-
-export function getInitials(name) {
-  return (
-    String(name || "Q")
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((x) => x[0])
-      .join("")
-      .toUpperCase() || "Q"
-  );
 }

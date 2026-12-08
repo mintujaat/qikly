@@ -1,7 +1,6 @@
 const { uploadBufferToR2 } = require("./r2");
 
 const clean = (v, max = 5000) => String(v ?? "").trim().slice(0, max);
-const money = (v) => Math.round(Number(v) || 0);
 const escHtml = (v) =>
   String(v ?? "")
     .replace(/&/g, "&amp;")
@@ -51,35 +50,26 @@ function resolvePublicImageUrl(url, req = null) {
   return "";
 }
 
-async function notifyTelegramGroup(getConfigDoc, defaults, eventKey, htmlText, opts = {}) {
+async function notifyTelegramGroup(htmlText, opts = {}) {
   try {
     const env = getTelegramEnv();
-    if (!env.token) return false;
-    const tgSettings = await getConfigDoc("telegram", defaults.telegram);
-    const targetChatId = clean(tgSettings.groupIdOverride, 80) || env.groupId;
-    if (!targetChatId) return false;
-    if (eventKey && eventKey !== "broadcast" && tgSettings[eventKey] === false) return false;
-
+    if (!env.token || !env.groupId) return false;
     const photoUrl = resolvePublicImageUrl(opts.photoUrl, opts.req);
     if (photoUrl) {
       try {
         await tgApi("sendPhoto", {
-          chat_id: targetChatId,
+          chat_id: env.groupId,
           photo: photoUrl,
           caption: htmlText.slice(0, 1020),
           parse_mode: "HTML",
-          ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
         });
         return true;
-      } catch {
-        // Fallback to text
-      }
+      } catch {}
     }
     await tgApi("sendMessage", {
-      chat_id: targetChatId,
+      chat_id: env.groupId,
       text: htmlText.slice(0, 4000),
       parse_mode: "HTML",
-      ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
     });
     return true;
   } catch {
@@ -98,16 +88,7 @@ async function downloadTelegramPhotoToR2(photos) {
   const buf = Buffer.from(await fileResp.arrayBuffer());
   const ext = (fileInfo.file_path.split(".").pop() || "jpg").toLowerCase();
   const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-  return uploadBufferToR2(buf, { folder: "products", ext, contentType: mime, prefix: "tg" });
+  return uploadBufferToR2(buf, { folder: "posters", ext, contentType: mime, prefix: "tg" });
 }
 
-module.exports = {
-  getTelegramEnv,
-  isTelegramAdmin,
-  tgApi,
-  notifyTelegramGroup,
-  downloadTelegramPhotoToR2,
-  escHtml,
-  money,
-  clean,
-};
+module.exports = { getTelegramEnv, isTelegramAdmin, tgApi, notifyTelegramGroup, downloadTelegramPhotoToR2, escHtml };
