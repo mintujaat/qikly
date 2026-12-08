@@ -36,6 +36,9 @@ export default function AdvancedPlayer({
   const hlsRef = useRef(null);
   const hideTimer = useRef(null);
   const lastTapRef = useRef(0);
+  const resumeRef = useRef(resumeTime);
+  const lastSavedSecRef = useRef(-10);
+  resumeRef.current = resumeTime;
 
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -86,7 +89,7 @@ export default function AdvancedPlayer({
         }));
         setQualities(levels);
         setBuffering(false);
-        if (resumeTime > 5) v.currentTime = resumeTime;
+        if (resumeRef.current > 5) v.currentTime = resumeRef.current;
       });
       hls.on(Hls.Events.ERROR, (_, errData) => {
         if (errData.fatal) {
@@ -99,7 +102,7 @@ export default function AdvancedPlayer({
       v.load();
       const onLoaded = () => {
         setBuffering(false);
-        if (resumeTime > 5 && v.duration > resumeTime) v.currentTime = resumeTime;
+        if (resumeRef.current > 5 && v.duration > resumeRef.current) v.currentTime = resumeRef.current;
       };
       v.addEventListener("loadedmetadata", onLoaded, { once: true });
       v.addEventListener("canplay", () => setBuffering(false), { once: true });
@@ -111,7 +114,7 @@ export default function AdvancedPlayer({
         hlsRef.current = null;
       }
     };
-  }, [src, resumeTime]);
+  }, [src]);
 
   useEffect(() => {
     function onKey(e) {
@@ -219,7 +222,10 @@ export default function AdvancedPlayer({
           const dur = e.currentTarget.duration || 0;
           setCurrentTime(ct);
           setDuration(dur);
-          if (onProgress && Math.floor(ct) % 5 === 0) onProgress(ct, dur);
+          if (onProgress && ct >= 2 && Math.floor(ct) - lastSavedSecRef.current >= 5) {
+            lastSavedSecRef.current = Math.floor(ct);
+            onProgress(ct, dur);
+          }
         }}
         onEnded={() => { if (onEnded) onEnded(); }}
       >

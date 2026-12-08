@@ -54,10 +54,11 @@ export default function WatchPlayerPage() {
     };
   }, [type, id, movies, series]);
 
-  const savedProgress = useMemo(() => {
+  const [savedProgress, setSavedProgress] = useState(0);
+  useEffect(() => {
     const found = continueWatching.find((c) => c.type === type && c.id === id);
-    return found?.currentTime || 0;
-  }, [continueWatching, type, id]);
+    setSavedProgress(found?.currentTime || 0);
+  }, [type, id]);
 
   const loadStream = useCallback(() => {
     if (!accessUnlocked) {
