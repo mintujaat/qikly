@@ -2,35 +2,18 @@ const express = require("express");
 const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const { createClient } = require("@supabase/supabase-js");
-const {
-  getR2Config,
-  getPresignedR2Url,
-  r2SignedFetch,
-  parseBase64Image,
-  uploadBufferToR2,
-} = require("./lib/r2");
-const {
-  getTelegramEnv,
-  isTelegramAdmin,
-  tgApi,
-  notifyTelegramGroup,
-  downloadTelegramPhotoToR2,
-  escHtml,
-} = require("./lib/telegram");
+const { defaults } = require("./lib/defaults");
+const { getR2Config, getPresignedR2Url, r2SignedFetch, parseBase64Image, uploadBufferToR2 } = require("./lib/r2");
+const { getTelegramEnv, isTelegramAdmin, tgApi, notifyTelegramGroup, downloadTelegramPhotoToR2, escHtml } = require("./lib/telegram");
 
 const app = express();
 app.use(express.json({ limit: "14mb" }));
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || "").trim();
-const SUPABASE_SECRET_KEY = String(
-  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || ""
-).trim();
-
+const SUPABASE_SECRET_KEY = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
 const supabase =
   SUPABASE_URL && SUPABASE_SECRET_KEY
-    ? createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      })
+    ? createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
     : null;
 
 function requireDb() {
@@ -47,19 +30,6 @@ const ADMIN_COOKIE = "vexion_admin";
 const VIEWER_COOKIE = "vexion_session";
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "change-this-password");
 const SESSION_SECRET = String(process.env.SESSION_SECRET || ADMIN_PASSWORD);
-
-const defaultPlans = [
-  { id: "pass-1d", title: "1 Day Express Pass", validDays: 1, price: 29, badge: "QUICK", description: "24 hours unlimited private HD streaming", active: true, sortOrder: 1 },
-  { id: "pass-7d", title: "7 Days Weekly Pass", validDays: 7, price: 99, badge: "POPULAR", description: "Full week unlimited access on mobile & desktop", active: true, sortOrder: 2 },
-  { id: "pass-30d", title: "30 Days VIP Pass", validDays: 30, price: 249, badge: "BEST VALUE", description: "30 days full access + priority streaming", active: true, sortOrder: 3 },
-];
-
-const defaultCategories = [
-  { id: "cat-featured", name: "Featured", sortOrder: 1 },
-  { id: "cat-action", name: "Action", sortOrder: 2 },
-  { id: "cat-drama", name: "Drama", sortOrder: 3 },
-  { id: "cat-short", name: "Short Films", sortOrder: 4 },
-];
 
 const clean = (v, max = 4000) => String(v ?? "").trim().slice(0, max);
 const cleanEmail = (v) => clean(v, 180).toLowerCase();
@@ -111,6 +81,65 @@ function isAdmin(req) {
 const guardAdmin = (req, res, next) =>
   isAdmin(req) ? next() : res.status(401).json({ error: "Admin login required." });
 
+async function getConfigDoc(key, fallback) {
+  const db = requireDb();
+  const { data } = await db.from("ott_config").select("value").eq("key", key).maybeSingle();
+  if (!data?.value) return fallback;
+  return Array.isArray(fallback) ? (Array.isArray(data.value) ? data.value : fallback) : { ...fallback, ...data.value };
+}
+async function setConfigDoc(key, value) {
+  const db = requireDb();
+  await db.from("ott_config").upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+}
+async function addAdminLog(action, target = "", details = {}) {
+  try {
+    const db = requireDb();
+    await db.from("admin_activity_logs").insert({ id: `log_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`, action, target, details });
+  } catch {}
+}
+
+function mapMovie(m) {
+  return {
+    id: m.id,
+    title: m.title,
+    description: m.description || "",
+    releaseYear: m.release_year || "2026",
+    duration: m.duration || "",
+    genres: Array.isArray(m.genres) ? m.genres : ["Drama"],
+    language: m.language || "Hindi",
+    audioLanguages: Array.isArray(m.audio_languages) ? m.audio_languages : ["Hindi"],
+    subtitleTracks: Array.isArray(m.subtitle_tracks) ? m.subtitle_tracks : [],
+    ageRating: m.age_rating || "U/A 13+",
+    videoQuality: m.video_quality || "1080p Full HD",
+    castMembers: Array.isArray(m.cast_members) ? m.cast_members : [],
+    director: m.director || "",
+    production: m.production || "",
+    imdbRating: m.imdb_rating || "",
+    posterUrl: m.poster_url || "",
+    landscapeUrl: m.landscape_url || m.poster_url || "",
+    heroUrl: m.hero_url || m.landscape_url || m.poster_url || "",
+    trailerUrl: m.trailer_url || "",
+    streamProvider: m.stream_provider || "r2",
+    processingStatus: m.processing_status || "ready",
+    licenseInfo: m.license_info || "Licensed",
+    licenseExpiresAt: m.license_expires_at || null,
+    isFeatured: !!m.is_featured,
+    isTrending: !!m.is_trending,
+    isOriginal: !!m.is_original,
+    isAwardWinning: !!m.is_award_winning,
+    isKids: !!m.is_kids,
+    downloadable: !!m.downloadable,
+    trendingRank: money(m.trending_rank),
+    views: money(m.views),
+    likes: money(m.likes),
+    dislikes: money(m.dislikes),
+    avgRating: Number(m.avg_rating || 4.5),
+    ratingCount: money(m.rating_count),
+    active: m.active !== false,
+    createdAt: m.created_at,
+  };
+}
+
 async function getViewerSession(req) {
   const parsed = verifyToken(parseCookies(req)[VIEWER_COOKIE], "code", SESSION_SECRET);
   if (!parsed) return null;
@@ -122,25 +151,12 @@ async function getViewerSession(req) {
   return { code: data.code, expiresAt: new Date(expMs).toISOString(), validDays: data.valid_days };
 }
 
-async function guardViewer(req, res, next) {
-  try {
-    const sess = await getViewerSession(req);
-    if (!sess) return res.status(401).json({ error: "Valid access code required." });
-    req.viewer = sess;
-    next();
-  } catch (e) {
-    next(e);
-  }
-}
-
 async function generateUniqueAccessCode() {
   const db = requireDb();
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let i = 0; i < 10; i++) {
     let code = "VX";
-    for (let i = 0; i < 6; i++) {
-      code += chars[crypto.randomInt(0, chars.length)];
-    }
+    for (let j = 0; j < 6; j++) code += chars[crypto.randomInt(0, chars.length)];
     const { data } = await db.from("access_codes").select("code").eq("code", code).maybeSingle();
     if (!data) return code;
   }
@@ -149,12 +165,8 @@ async function generateUniqueAccessCode() {
 
 async function getPlans() {
   const db = requireDb();
-  const { data } = await db
-    .from("code_plans")
-    .select("*")
-    .eq("active", true)
-    .order("sort_order", { ascending: true });
-  if (!data || !data.length) return defaultPlans;
+  const { data } = await db.from("code_plans").select("*").eq("active", true).order("sort_order", { ascending: true });
+  if (!data || !data.length) return defaults.plans;
   return data.map((p) => ({
     id: p.id,
     title: p.title,
@@ -162,20 +174,18 @@ async function getPlans() {
     price: money(p.price),
     badge: p.badge || "",
     description: p.description || "",
-    active: p.active !== false,
-    sortOrder: money(p.sort_order),
   }));
 }
 
 // ============================================================================
-// CLOUDFLARE R2 POSTER PROXY (/api/media/*)
+// CLOUDFLARE R2 MEDIA PROXY (Posters / Thumbnails / Subtitles)
 // ============================================================================
 app.get(/^\/api\/media\/(.+)$/, async (req, res) => {
   try {
     const key = decodeURIComponent(req.params[0] || "").replace(/^\/+/, "");
     if (!key || key.includes("..")) return res.status(400).send("Invalid key");
     const resp = await r2SignedFetch("GET", key);
-    if (!resp.ok) return res.status(resp.status === 404 ? 404 : 502).send("Media not found");
+    if (!resp.ok) return res.status(resp.status === 404 ? 404 : 502).send("Not found");
     res.setHeader("Content-Type", resp.headers.get("content-type") || "image/jpeg");
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.send(Buffer.from(await resp.arrayBuffer()));
@@ -185,20 +195,212 @@ app.get(/^\/api\/media\/(.+)$/, async (req, res) => {
 });
 
 // ============================================================================
-// PUBLIC CONFIG, PLANS & SELF-SERVE ACCESS CODE PURCHASE
+// PUBLIC OTT DATA & CATALOG (No Customer Login Required)
 // ============================================================================
-app.get("/api/public/config", async (req, res) => {
+app.get("/api/public/ott", async (req, res) => {
   try {
-    const plans = await getPlans().catch(() => defaultPlans);
+    const db = requireDb();
+    const [settings, plans, catsRes, movRes, serRes, epRes, annRes] = await Promise.all([
+      getConfigDoc("settings", defaults.settings),
+      getPlans().catch(() => defaults.plans),
+      db.from("ott_categories").select("*").eq("active", true).order("sort_order", { ascending: true }),
+      db.from("movies").select("*").eq("active", true).order("created_at", { ascending: false }),
+      db.from("series").select("*").eq("active", true).order("created_at", { ascending: false }),
+      db.from("episodes").select("*").eq("active", true).order("season_number", { ascending: true }).order("episode_number", { ascending: true }),
+      db.from("announcements").select("*").eq("active", true).order("created_at", { ascending: false }).limit(20),
+    ]);
+
+    const now = Date.now();
+    const dbMovies = (movRes.data || [])
+      .filter((m) => !m.license_expires_at || new Date(m.license_expires_at).getTime() > now)
+      .map(mapMovie);
+    const movies = dbMovies.length ? dbMovies : defaults.movies;
+
+    const epMap = {};
+    (epRes.data || []).forEach((ep) => {
+      if (!epMap[ep.series_id]) epMap[ep.series_id] = [];
+      epMap[ep.series_id].push({
+        id: ep.id,
+        seriesId: ep.series_id,
+        seasonNumber: money(ep.season_number || 1),
+        episodeNumber: money(ep.episode_number || 1),
+        title: ep.title,
+        description: ep.description || "",
+        duration: ep.duration || "42m",
+        durationSeconds: money(ep.duration_seconds || 2520),
+        releaseDate: ep.release_date || "",
+        thumbnailUrl: ep.thumbnail_url || "",
+        subtitleTracks: Array.isArray(ep.subtitle_tracks) ? ep.subtitle_tracks : [],
+        introStart: money(ep.intro_start),
+        introEnd: money(ep.intro_end),
+        recapEnd: money(ep.recap_end),
+      });
+    });
+
+    const dbSeries = (serRes.data || []).map((s) => ({
+      id: s.id,
+      title: s.title,
+      description: s.description || "",
+      contentType: s.content_type || "series",
+      releaseYear: s.release_year || "2026",
+      genres: Array.isArray(s.genres) ? s.genres : ["Drama"],
+      language: s.language || "Hindi",
+      audioLanguages: Array.isArray(s.audio_languages) ? s.audio_languages : ["Hindi"],
+      subtitleLanguages: Array.isArray(s.subtitle_languages) ? s.subtitle_languages : ["English"],
+      ageRating: s.age_rating || "U/A 16+",
+      castMembers: Array.isArray(s.cast_members) ? s.cast_members : [],
+      director: s.director || "",
+      posterUrl: s.poster_url || "",
+      bannerUrl: s.banner_url || s.poster_url || "",
+      trailerUrl: s.trailer_url || "",
+      isFeatured: !!s.is_featured,
+      isTrending: !!s.is_trending,
+      isOriginal: !!s.is_original,
+      isKids: !!s.is_kids,
+      trendingRank: money(s.trending_rank),
+      avgRating: Number(s.avg_rating || 4.6),
+      episodes: epMap[s.id] || [],
+    }));
+    const series = dbSeries.length ? dbSeries : defaults.series;
+
+    const categories =
+      catsRes.data && catsRes.data.length
+        ? catsRes.data.map((c) => c.name)
+        : defaults.genres;
+
+    const viewerSession = await getViewerSession(req).catch(() => null);
+
     res.json({
+      settings,
       razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
-      r2Configured: getR2Config().configured,
-      telegramConfigured: !!getTelegramEnv().token,
       plans,
+      categories,
+      movies,
+      series,
+      announcements: annRes.data || [],
+      accessUnlocked: settings.accessMode !== "code" || !!viewerSession,
+      viewerSession,
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+// Secure Stream URL Endpoint (Returns Private 15-min R2 Signed URL or HLS URL)
+app.get("/api/stream/:type/:id", async (req, res) => {
+  try {
+    const db = requireDb();
+    const settings = await getConfigDoc("settings", defaults.settings);
+    if (settings.accessMode === "code") {
+      const sess = await getViewerSession(req);
+      if (!sess) return res.status(401).json({ error: "Access code required to play this title." });
+    }
+
+    const type = String(req.params.type || "movie");
+    const id = clean(req.params.id, 100);
+
+    let record = null;
+    if (type === "episode") {
+      const { data } = await db.from("episodes").select("*").eq("id", id).maybeSingle();
+      if (data) {
+        record = data;
+        await db.from("episodes").update({ views: money(data.views) + 1 }).eq("id", id);
+      } else {
+        for (const s of defaults.series) {
+          const ep = s.episodes.find((e) => e.id === id);
+          if (ep) record = ep;
+        }
+      }
+    } else {
+      const { data } = await db.from("movies").select("*").eq("id", id).maybeSingle();
+      if (data) {
+        record = data;
+        await db.from("movies").update({ views: money(data.views) + 1 }).eq("id", id);
+      } else {
+        record = defaults.movies.find((m) => m.id === id) || null;
+      }
+    }
+
+    if (!record) return res.status(404).json({ error: "Video not found." });
+
+    let streamUrl = clean(record.hls_url || record.hlsUrl || record.video_url || record.videoUrl, 1500);
+    if (record.video_key) {
+      streamUrl = getPresignedR2Url("GET", record.video_key, { expiresIn: 900 });
+    }
+    if (!streamUrl) return res.status(404).json({ error: "Video stream unavailable." });
+
+    res.json({ ok: true, streamUrl, isHls: streamUrl.includes(".m3u8") });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Device-based Ratings & Analytics (No Customer Accounts)
+app.get("/api/ratings/:id", async (req, res) => {
+  try {
+    const db = requireDb();
+    const { data } = await db
+      .from("content_ratings")
+      .select("*")
+      .eq("content_id", clean(req.params.id, 100))
+      .eq("status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(30);
+    res.json({ ratings: data || [] });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/ratings", async (req, res) => {
+  try {
+    const db = requireDb();
+    const { contentType = "movie", contentId, deviceId, reaction = "", stars = 0, comment = "" } = req.body || {};
+    if (!contentId || !deviceId) return res.status(400).json({ error: "Content and device ID required." });
+    const id = `rat_${contentId}_${clean(deviceId, 40)}`;
+    await db.from("content_ratings").upsert(
+      {
+        id,
+        content_type: clean(contentType, 20),
+        content_id: clean(contentId, 80),
+        device_id: clean(deviceId, 80),
+        reaction: clean(reaction, 20),
+        stars: Math.max(0, Math.min(5, money(stars))),
+        comment: clean(comment, 500),
+      },
+      { onConflict: "id" }
+    );
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/analytics/watch", async (req, res) => {
+  try {
+    const db = requireDb();
+    const { contentType = "movie", contentId, deviceType = "mobile", watchSeconds = 0, completed = false } = req.body || {};
+    if (!contentId) return res.json({ ok: true });
+    await db.from("watch_sessions").insert({
+      id: `ws_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
+      content_type: clean(contentType, 20),
+      content_id: clean(contentId, 80),
+      device_type: clean(deviceType, 20),
+      watch_seconds: money(watchSeconds),
+      completed: !!completed,
+    });
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: true });
+  }
+});
+
+// ============================================================================
+// ACCESS CODE & RAZORPAY SELF-SERVE PASS GENERATION
+// ============================================================================
+app.post("/api/code/logout", (req, res) => {
+  clearCookie(res, VIEWER_COOKIE);
+  res.json({ ok: true });
 });
 
 app.post("/api/code/redeem", async (req, res) => {
@@ -206,138 +408,80 @@ app.post("/api/code/redeem", async (req, res) => {
     const db = requireDb();
     const code = clean(req.body.code, 30).toUpperCase().replace(/\s+/g, "");
     if (!code) return res.status(400).json({ error: "Enter an access code." });
-
     const { data: row } = await db.from("access_codes").select("*").eq("code", code).maybeSingle();
     if (!row) return res.status(404).json({ error: "Invalid access code." });
     if (row.status === "revoked") return res.status(403).json({ error: "This code has been revoked." });
 
     const nowMs = Date.now();
     let expMs = row.expires_at ? new Date(row.expires_at).getTime() : 0;
-
     if (row.status === "used") {
-      // Allow re-entering same active code if not expired? In single-use model, check if user already has cookie or reject if used elsewhere
-      const currentSess = await getViewerSession(req);
-      if (currentSess?.code === code && expMs > nowMs) {
-        return res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString() });
-      }
-      if (expMs <= nowMs) return res.status(403).json({ error: "This code has expired." });
-      return res.status(403).json({ error: "This code has already been used on another device." });
+      const cur = await getViewerSession(req);
+      if (cur?.code === code && expMs > nowMs) return res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString() });
+      return res.status(403).json({ error: expMs <= nowMs ? "This code has expired." : "Code already used on another device." });
     }
 
     const days = Math.max(1, money(row.valid_days || 1));
-    expMs = nowMs + days * 24 * 60 * 60 * 1000;
-    const expIso = new Date(expMs).toISOString();
-
+    expMs = nowMs + days * 86400000;
     await db
       .from("access_codes")
-      .update({
-        status: "used",
-        activated_at: new Date(nowMs).toISOString(),
-        expires_at: expIso,
-      })
+      .update({ status: "used", activated_at: new Date(nowMs).toISOString(), expires_at: new Date(expMs).toISOString() })
       .eq("code", code);
 
-    setCookie(res, VIEWER_COOKIE, createToken("code", code, expMs, SESSION_SECRET), days * 24 * 60 * 60);
-    res.json({ ok: true, code, validDays: days, expiresAt: expIso });
+    setCookie(res, VIEWER_COOKIE, createToken("code", code, expMs, SESSION_SECRET), days * 86400);
+    res.json({ ok: true, code, expiresAt: new Date(expMs).toISOString() });
   } catch (e) {
-    res.status(500).json({ error: e.message || "Unable to verify code." });
+    res.status(500).json({ error: e.message });
   }
 });
 
-app.get("/api/code/session", async (req, res) => {
-  try {
-    const sess = await getViewerSession(req);
-    if (!sess) return res.json({ authenticated: false });
-    res.json({ authenticated: true, ...sess });
-  } catch {
-    res.json({ authenticated: false });
-  }
-});
-
-app.post("/api/code/logout", (req, res) => {
-  clearCookie(res, VIEWER_COOKIE);
-  res.json({ ok: true });
-});
-
-// Self-Serve: Create Razorpay Order for Access Code
 app.post("/api/code/create-order", async (req, res) => {
   try {
     const db = requireDb();
-    const planId = clean(req.body.planId, 80);
-    const buyerName = clean(req.body.buyerName, 100);
-    const buyerEmail = cleanEmail(req.body.buyerEmail);
-    const buyerPhone = clean(req.body.buyerPhone, 20);
-
     const plans = await getPlans();
-    const plan = plans.find((p) => p.id === planId);
+    const plan = plans.find((p) => p.id === clean(req.body.planId, 80));
     if (!plan) return res.status(404).json({ error: "Pass plan not found." });
-
-    const amount = money(plan.price);
     const rzpOrder = await razorpay.orders.create({
-      amount: amount * 100,
+      amount: money(plan.price) * 100,
       currency: "INR",
-      receipt: `vx_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
-      notes: { planId: plan.id, validDays: String(plan.validDays) },
+      receipt: `vx_${Date.now()}`,
     });
-
     const orderId = `co_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
     await db.from("code_orders").insert({
       id: orderId,
       plan_id: plan.id,
       valid_days: plan.validDays,
-      amount,
-      buyer_name: buyerName,
-      buyer_email: buyerEmail,
-      buyer_phone: buyerPhone,
+      amount: money(plan.price),
+      buyer_name: clean(req.body.buyerName, 100),
+      buyer_email: cleanEmail(req.body.buyerEmail),
+      buyer_phone: clean(req.body.buyerPhone, 20),
       razorpay_order_id: rzpOrder.id,
       status: "created",
     });
-
-    res.json({
-      ok: true,
-      orderId,
-      razorpayOrderId: rzpOrder.id,
-      amount: rzpOrder.amount,
-      currency: "INR",
-      plan,
-    });
+    res.json({ ok: true, orderId, razorpayOrderId: rzpOrder.id, amount: rzpOrder.amount });
   } catch (e) {
-    res.status(500).json({ error: e.message || "Unable to create payment order." });
+    res.status(500).json({ error: e.message });
   }
 });
 
-// Self-Serve: Verify Razorpay Payment & Auto-Generate Access Code
 app.post("/api/code/verify-payment", async (req, res) => {
   try {
     const db = requireDb();
     const { orderId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
-    if (!orderId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return res.status(400).json({ error: "Incomplete payment verification data." });
-    }
-
     const expected = crypto
       .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
-    if (!timingSafeEqualText(expected, razorpay_signature)) {
-      return res.status(400).json({ error: "Payment signature verification failed." });
-    }
+    if (!timingSafeEqualText(expected, razorpay_signature)) return res.status(400).json({ error: "Invalid payment signature." });
 
     const { data: order } = await db.from("code_orders").select("*").eq("id", orderId).maybeSingle();
-    if (!order || order.razorpay_order_id !== razorpay_order_id) {
-      return res.status(404).json({ error: "Code order not found." });
-    }
-
+    if (!order || order.razorpay_order_id !== razorpay_order_id) return res.status(404).json({ error: "Order not found." });
     if (order.status === "completed" && order.generated_code) {
       return res.json({ ok: true, code: order.generated_code, validDays: order.valid_days });
     }
 
     const payment = await razorpay.payments.fetch(razorpay_payment_id);
-    if (payment.status !== "captured" || payment.order_id !== razorpay_order_id) {
-      return res.status(400).json({ error: "Payment was not captured." });
-    }
-    if (money(payment.amount) !== money(order.amount) * 100) {
-      return res.status(400).json({ error: "Payment amount mismatch." });
+    if (payment.status !== "captured" || money(payment.amount) !== money(order.amount) * 100) {
+      return res.status(400).json({ error: "Payment not captured." });
     }
 
     const code = await generateUniqueAccessCode();
@@ -346,98 +490,30 @@ app.post("/api/code/verify-payment", async (req, res) => {
       valid_days: money(order.valid_days || 1),
       status: "active",
       source: "razorpay",
-      buyer_name: order.buyer_name || "",
-      buyer_email: order.buyer_email || "",
-      buyer_phone: order.buyer_phone || "",
+      buyer_name: order.buyer_name,
+      buyer_email: order.buyer_email,
+      buyer_phone: order.buyer_phone,
       amount_paid: money(order.amount),
       payment_id: razorpay_payment_id,
     });
-
-    await db
-      .from("code_orders")
-      .update({
-        status: "completed",
-        razorpay_payment_id,
-        generated_code: code,
-      })
-      .eq("id", order.id);
+    await db.from("code_orders").update({ status: "completed", razorpay_payment_id, generated_code: code }).eq("id", order.id);
 
     await notifyTelegramGroup(
-      `🎟️ <b>New Access Code Purchased!</b>\n🔑 Code: <code>${code}</code>\n⏳ Validity: <b>${order.valid_days} Day(s)</b>\n💰 Paid: <b>₹${money(
-        order.amount
-      )}</b>\n👤 Buyer: ${escHtml(order.buyer_name || order.buyer_email || "Viewer")}`,
+      `🎟️ <b>Access Code Purchased</b>\n🔑 Code: <code>${code}</code>\n⏳ ${order.valid_days} Day(s) • 💰 ₹${order.amount}`,
       { req }
     );
-
     res.json({ ok: true, code, validDays: order.valid_days });
-  } catch (e) {
-    res.status(500).json({ error: e.message || "Payment verification failed." });
-  }
-});
-
-// ============================================================================
-// PROTECTED STREAMING ROUTES (Requires Active Access Code Session)
-// ============================================================================
-app.get("/api/movies", guardViewer, async (req, res) => {
-  try {
-    const db = requireDb();
-    const [catsRes, movRes] = await Promise.all([
-      db.from("movie_categories").select("*").order("sort_order", { ascending: true }),
-      db.from("movies").select("*").eq("active", true).order("created_at", { ascending: false }),
-    ]);
-
-    const categories =
-      catsRes.data && catsRes.data.length
-        ? catsRes.data.map((c) => ({ id: c.id, name: c.name, sortOrder: money(c.sort_order) }))
-        : defaultCategories;
-
-    const movies = (movRes.data || []).map((m) => ({
-      id: m.id,
-      title: m.title,
-      description: m.description || "",
-      category: m.category || "Featured",
-      trendingRank: money(m.trending_rank),
-      duration: m.duration || "",
-      releaseYear: m.release_year || "",
-      posterUrl: m.poster_url || "",
-      views: money(m.views),
-      createdAt: m.created_at,
-    }));
-
-    res.json({ categories, movies, session: req.viewer });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-app.get("/api/movies/:id/stream", guardViewer, async (req, res) => {
-  try {
-    const db = requireDb();
-    const id = clean(req.params.id, 80);
-    const { data: movie } = await db.from("movies").select("*").eq("id", id).eq("active", true).maybeSingle();
-    if (!movie) return res.status(404).json({ error: "Movie not found." });
-
-    await db.from("movies").update({ views: money(movie.views) + 1 }).eq("id", id);
-
-    let streamUrl = clean(movie.video_url, 1500);
-    if (movie.video_key) {
-      // 15-minute Private Signed R2 URL — zero lag, zero egress fee, expires automatically!
-      streamUrl = getPresignedR2Url("GET", movie.video_key, { expiresIn: 900 });
-    }
-    if (!streamUrl) return res.status(404).json({ error: "Video source missing." });
-
-    res.json({ ok: true, streamUrl, expiresIn: 900 });
-  } catch (e) {
-    res.status(500).json({ error: e.message || "Unable to load stream." });
-  }
-});
-
 // ============================================================================
-// ADMIN AUTH & MANAGEMENT
+// ADMIN AUTH & COMPLETE OTT MANAGEMENT
 // ============================================================================
 app.post("/api/admin/login", (req, res) => {
   const password = String(req.body.password || "");
-  if (!timingSafeEqualText(password, ADMIN_PASSWORD)) return res.status(401).json({ error: "Wrong password." });
+  if (!timingSafeEqualText(password, ADMIN_PASSWORD)) return res.status(401).json({ error: "Wrong admin password." });
   setCookie(res, ADMIN_COOKIE, createToken("admin", "panel", Date.now() + 12 * 3600 * 1000, ADMIN_PASSWORD), 12 * 3600);
   res.json({ ok: true });
 });
@@ -450,37 +526,199 @@ app.get("/api/admin/me", (req, res) => res.json({ authenticated: isAdmin(req) })
 app.get("/api/admin/data", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
-    const [codesRes, plans, catsRes, moviesRes, ordersRes] = await Promise.all([
-      db.from("access_codes").select("*").order("created_at", { ascending: false }).limit(300),
+    const [settings, plans, catsRes, movRes, serRes, epRes, codesRes, annRes, wsRes, logsRes] = await Promise.all([
+      getConfigDoc("settings", defaults.settings),
       getPlans(),
-      db.from("movie_categories").select("*").order("sort_order", { ascending: true }),
+      db.from("ott_categories").select("*").order("sort_order", { ascending: true }),
       db.from("movies").select("*").order("created_at", { ascending: false }),
-      db.from("code_orders").select("*").eq("status", "completed").order("created_at", { ascending: false }).limit(100),
+      db.from("series").select("*").order("created_at", { ascending: false }),
+      db.from("episodes").select("*").order("season_number", { ascending: true }).order("episode_number", { ascending: true }),
+      db.from("access_codes").select("*").order("created_at", { ascending: false }).limit(200),
+      db.from("announcements").select("*").order("created_at", { ascending: false }),
+      db.from("watch_sessions").select("*").order("created_at", { ascending: false }).limit(200),
+      db.from("admin_activity_logs").select("*").order("created_at", { ascending: false }).limit(50),
     ]);
 
-    const codes = codesRes.data || [];
-    const orders = ordersRes.data || [];
-    const totalSales = orders.reduce((s, o) => s + money(o.amount), 0);
+    const movies = movRes.data || [];
+    const totalViews = movies.reduce((s, m) => s + money(m.views), 0) + (epRes.data || []).reduce((s, e) => s + money(e.views), 0);
 
     res.set("Cache-Control", "no-store");
     res.json({
-      r2: { configured: getR2Config().configured, bucket: getR2Config().bucket },
-      telegram: {
-        botConfigured: !!getTelegramEnv().token,
-        groupConfigured: !!getTelegramEnv().groupId,
-      },
-      stats: {
-        totalMovies: (moviesRes.data || []).length,
-        activeCodes: codes.filter((c) => c.status === "active").length,
-        usedCodes: codes.filter((c) => c.status !== "active").length,
-        totalSales,
-      },
-      codes,
+      settings,
       plans,
-      categories: catsRes.data && catsRes.data.length ? catsRes.data : defaultCategories,
-      movies: moviesRes.data || [],
-      orders,
+      r2: { configured: getR2Config().configured, bucket: getR2Config().bucket },
+      telegram: { botConfigured: !!getTelegramEnv().token, groupConfigured: !!getTelegramEnv().groupId },
+      categories: catsRes.data || [],
+      movies,
+      series: serRes.data || [],
+      episodes: epRes.data || [],
+      codes: codesRes.data || [],
+      announcements: annRes.data || [],
+      logs: logsRes.data || [],
+      stats: {
+        totalMovies: movies.length,
+        totalSeries: (serRes.data || []).length,
+        totalEpisodes: (epRes.data || []).length,
+        totalViews,
+        watchSessions: (wsRes.data || []).length,
+        activeCodes: (codesRes.data || []).filter((c) => c.status === "active").length,
+      },
     });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/upload-poster", guardAdmin, async (req, res) => {
+  try {
+    const { buffer, mime, ext } = parseBase64Image(req.body?.image);
+    const up = await uploadBufferToR2(buffer, { folder: "posters", ext, contentType: mime, prefix: "ott" });
+    res.json({ ok: true, posterUrl: up.url, key: up.key });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/r2-presign-upload", guardAdmin, (req, res) => {
+  try {
+    const fileName = clean(req.body.fileName, 160) || "video.mp4";
+    const contentType = clean(req.body.contentType, 100) || "video/mp4";
+    const ext = (fileName.split(".").pop() || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp4";
+    const key = `ott_videos/vid_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+    const uploadUrl = getPresignedR2Url("PUT", key, { expiresIn: 3600, contentType });
+    res.json({ ok: true, key, uploadUrl, contentType });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/movie", guardAdmin, async (req, res) => {
+  try {
+    const db = requireDb();
+    const b = req.body || {};
+    const id = clean(b.id, 80) || `mov_${Date.now()}`;
+    const row = {
+      id,
+      title: clean(b.title, 180),
+      description: clean(b.description, 2500),
+      release_year: clean(b.releaseYear, 10) || "2026",
+      duration: clean(b.duration, 40),
+      genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ["Drama"],
+      language: clean(b.language, 40) || "Hindi",
+      audio_languages: Array.isArray(b.audioLanguages) ? b.audioLanguages : ["Hindi", "English"],
+      age_rating: clean(b.ageRating, 20) || "U/A 13+",
+      video_quality: clean(b.videoQuality, 40) || "1080p Full HD",
+      cast_members: Array.isArray(b.castMembers) ? b.castMembers : [],
+      director: clean(b.director, 100),
+      production: clean(b.production, 100),
+      imdb_rating: clean(b.imdbRating, 10),
+      poster_url: clean(b.posterUrl, 1200),
+      landscape_url: clean(b.landscapeUrl || b.posterUrl, 1200),
+      hero_url: clean(b.heroUrl || b.landscapeUrl || b.posterUrl, 1200),
+      trailer_url: clean(b.trailerUrl, 1200),
+      video_key: clean(b.videoKey, 500),
+      video_url: clean(b.videoUrl, 1500),
+      hls_url: clean(b.hlsUrl, 1500),
+      license_info: clean(b.licenseInfo, 200) || "Original / Licensed",
+      license_expires_at: b.licenseExpiresAt ? new Date(b.licenseExpiresAt).toISOString() : null,
+      is_featured: !!b.isFeatured,
+      is_trending: !!b.isTrending,
+      is_original: !!b.isOriginal,
+      is_award_winning: !!b.isAwardWinning,
+      is_kids: !!b.isKids,
+      trending_rank: money(b.trendingRank),
+      active: b.active !== false,
+      updated_at: new Date().toISOString(),
+    };
+    if (!row.title) return res.status(400).json({ error: "Movie title is required." });
+    await db.from("movies").upsert(row, { onConflict: "id" });
+    await addAdminLog("save_movie", id, { title: row.title });
+    if (b.notifyGroup !== false) {
+      await notifyTelegramGroup(`🎬 <b>${escHtml(row.title)}</b> (${escHtml(row.release_year)})\n${escHtml(row.description.slice(0, 240))}`, { photoUrl: row.poster_url, req });
+    }
+    res.json({ ok: true, id });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/delete-movie", guardAdmin, async (req, res) => {
+  try {
+    const db = requireDb();
+    const id = clean(req.body.id, 80);
+    await db.from("movies").delete().eq("id", id);
+    await addAdminLog("delete_movie", id);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/series", guardAdmin, async (req, res) => {
+  try {
+    const db = requireDb();
+    const b = req.body || {};
+    const id = clean(b.id, 80) || `ser_${Date.now()}`;
+    await db.from("series").upsert(
+      {
+        id,
+        title: clean(b.title, 180),
+        description: clean(b.description, 2500),
+        content_type: clean(b.contentType, 20) || "series",
+        release_year: clean(b.releaseYear, 10) || "2026",
+        genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ["Drama"],
+        language: clean(b.language, 40) || "Hindi",
+        age_rating: clean(b.ageRating, 20) || "U/A 16+",
+        poster_url: clean(b.posterUrl, 1200),
+        banner_url: clean(b.bannerUrl || b.posterUrl, 1200),
+        trailer_url: clean(b.trailerUrl, 1200),
+        is_featured: !!b.isFeatured,
+        is_trending: !!b.isTrending,
+        is_original: !!b.isOriginal,
+        is_kids: !!b.isKids,
+        active: b.active !== false,
+      },
+      { onConflict: "id" }
+    );
+    await addAdminLog("save_series", id, { title: b.title });
+    res.json({ ok: true, id });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post("/api/admin/episode", guardAdmin, async (req, res) => {
+  try {
+    const db = requireDb();
+    const b = req.body || {};
+    const seriesId = clean(b.seriesId, 80);
+    const seasonNumber = Math.max(1, money(b.seasonNumber || 1));
+    const seasonId = `${seriesId}_s${seasonNumber}`;
+    await db.from("seasons").upsert({ id: seasonId, series_id: seriesId, season_number: seasonNumber, title: `Season ${seasonNumber}` }, { onConflict: "id" });
+
+    const id = clean(b.id, 80) || `ep_${Date.now()}`;
+    await db.from("episodes").upsert(
+      {
+        id,
+        series_id: seriesId,
+        season_id: seasonId,
+        season_number: seasonNumber,
+        episode_number: Math.max(1, money(b.episodeNumber || 1)),
+        title: clean(b.title, 180),
+        description: clean(b.description, 1500),
+        duration: clean(b.duration, 30) || "42m",
+        thumbnail_url: clean(b.thumbnailUrl, 1200),
+        video_key: clean(b.videoKey, 500),
+        video_url: clean(b.videoUrl, 1500),
+        hls_url: clean(b.hlsUrl, 1500),
+        intro_start: money(b.introStart || 0),
+        intro_end: money(b.introEnd || 45),
+        recap_end: money(b.recapEnd || 0),
+      },
+      { onConflict: "id" }
+    );
+    await addAdminLog("save_episode", id, { seriesId, seasonNumber });
+    res.json({ ok: true, id });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -503,17 +741,6 @@ app.post("/api/admin/code/generate", guardAdmin, async (req, res) => {
   }
 });
 
-app.post("/api/admin/code/revoke", guardAdmin, async (req, res) => {
-  try {
-    const db = requireDb();
-    const code = clean(req.body.code, 30).toUpperCase();
-    await db.from("access_codes").update({ status: "revoked" }).eq("code", code);
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
 app.post("/api/admin/code/delete", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
@@ -528,17 +755,15 @@ app.post("/api/admin/plan", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
     const b = req.body || {};
-    const id = clean(b.id, 60) || `pass-${Date.now()}`;
     await db.from("code_plans").upsert(
       {
-        id,
+        id: clean(b.id, 60) || `pass-${Date.now()}`,
         title: clean(b.title, 100),
         valid_days: Math.max(1, money(b.validDays || 1)),
         price: Math.max(1, money(b.price || 29)),
         badge: clean(b.badge, 30),
         description: clean(b.description, 240),
         active: b.active !== false,
-        sort_order: money(b.sortOrder || 1),
       },
       { onConflict: "id" }
     );
@@ -548,146 +773,39 @@ app.post("/api/admin/plan", guardAdmin, async (req, res) => {
   }
 });
 
-app.post("/api/admin/delete-plan", guardAdmin, async (req, res) => {
-  try {
-    const db = requireDb();
-    await db.from("code_plans").delete().eq("id", clean(req.body.id, 60));
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post("/api/admin/category", guardAdmin, async (req, res) => {
-  try {
-    const db = requireDb();
-    const name = clean(req.body.name, 80);
-    if (!name) return res.status(400).json({ error: "Category name required." });
-    await db.from("movie_categories").upsert(
-      { id: `cat_${Date.now()}`, name, sort_order: money(req.body.sortOrder || 1) },
-      { onConflict: "name" }
-    );
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post("/api/admin/delete-category", guardAdmin, async (req, res) => {
-  try {
-    const db = requireDb();
-    await db.from("movie_categories").delete().eq("id", clean(req.body.id, 80));
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// Upload Poster -> R2
-app.post("/api/admin/upload-poster", guardAdmin, async (req, res) => {
-  try {
-    const { buffer, mime, ext } = parseBase64Image(req.body?.image);
-    const up = await uploadBufferToR2(buffer, { folder: "posters", ext, contentType: mime, prefix: "poster" });
-    res.json({ ok: true, posterUrl: up.url, key: up.key });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// Direct Browser-to-R2 Presigned PUT URL for large video files (up to 5GB!)
-app.post("/api/admin/r2-presign-upload", guardAdmin, (req, res) => {
-  try {
-    const fileName = clean(req.body.fileName, 160) || "movie.mp4";
-    const contentType = clean(req.body.contentType, 100) || "video/mp4";
-    const ext = (fileName.split(".").pop() || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp4";
-    const key = `movies/mov_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
-    const uploadUrl = getPresignedR2Url("PUT", key, { expiresIn: 3600, contentType });
-    res.json({ ok: true, key, uploadUrl, contentType });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post("/api/admin/movie", guardAdmin, async (req, res) => {
+app.post("/api/admin/announcement", guardAdmin, async (req, res) => {
   try {
     const db = requireDb();
     const b = req.body || {};
-    const isNew = !clean(b.id, 80);
-    const id = clean(b.id, 80) || `mov_${Date.now()}`;
-    const row = {
-      id,
-      title: clean(b.title, 180),
-      description: clean(b.description, 2000),
-      category: clean(b.category, 80) || "Featured",
-      trending_rank: Math.max(0, money(b.trendingRank || 0)),
-      duration: clean(b.duration, 40),
-      release_year: clean(b.releaseYear, 10),
-      poster_url: clean(b.posterUrl, 1200),
-      video_key: clean(b.videoKey, 500),
-      video_url: clean(b.videoUrl, 1500),
-      active: b.active !== false,
-      updated_at: new Date().toISOString(),
-    };
-    if (!row.title || (!row.video_key && !row.video_url)) {
-      return res.status(400).json({ error: "Movie title and video (R2 upload or MP4 URL) are required." });
-    }
-    await db.from("movies").upsert(row, { onConflict: "id" });
-
-    if (b.notifyGroup !== false) {
-      await notifyTelegramGroup(
-        `${isNew ? "🎬 <b>New Movie Added on VEXION!</b>" : "✏️ <b>Movie Updated</b>"}\n\n<b>${escHtml(
-          row.title
-        )}</b>\n🏷️ ${escHtml(row.category)}${row.duration ? ` • ⏱️ ${escHtml(row.duration)}` : ""}\n📝 ${escHtml(
-          row.description.slice(0, 260)
-        )}`,
-        { photoUrl: row.poster_url, req }
-      );
-    }
-    res.json({ ok: true, id });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post("/api/admin/delete-movie", guardAdmin, async (req, res) => {
-  try {
-    const db = requireDb();
-    await db.from("movies").delete().eq("id", clean(req.body.id, 80));
+    await db.from("announcements").insert({
+      id: `ann_${Date.now()}`,
+      title: clean(b.title, 160),
+      message: clean(b.message, 800),
+      type: clean(b.type, 30) || "release",
+    });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-// Telegram Setup & Broadcast
+app.post("/api/admin/settings", guardAdmin, async (req, res) => {
+  try {
+    const cur = await getConfigDoc("settings", defaults.settings);
+    await setConfigDoc("settings", { ...cur, ...(req.body || {}) });
+    await addAdminLog("update_settings");
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.post("/api/admin/telegram/setup", guardAdmin, async (req, res) => {
   try {
-    const env = getTelegramEnv();
-    if (!env.token) return res.status(400).json({ error: "TELEGRAM_BOT_TOKEN is missing." });
     const proto = req.headers["x-forwarded-proto"] || "https";
-    const webhookUrl = clean(req.body.webhookUrl, 400) || `${proto}://${req.headers.host}/api/telegram/webhook`;
+    const webhookUrl = `${proto}://${req.headers.host}/api/telegram/webhook`;
     await tgApi("setWebhook", { url: webhookUrl, allowed_updates: ["message", "callback_query"] });
-    await tgApi("setMyCommands", {
-      commands: [
-        { command: "help", description: "Show VEXION admin commands" },
-        { command: "gencode", description: "Generate access code (/gencode 7)" },
-        { command: "movies", description: "List movies" },
-        { command: "stats", description: "Live stats & sales" },
-        { command: "broadcast", description: "Send alert to Telegram group" },
-        { command: "myid", description: "Get your Telegram ID" },
-      ],
-    });
     res.json({ ok: true, webhookUrl });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-app.post("/api/admin/telegram/test", guardAdmin, async (req, res) => {
-  try {
-    const ok = await notifyTelegramGroup("✅ <b>VEXION Stream Bot Connected!</b>", { req });
-    if (!ok) return res.status(400).json({ error: "Check TELEGRAM_BOT_TOKEN & TELEGRAM_GROUP_ID." });
-    res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -695,50 +813,23 @@ app.post("/api/admin/telegram/test", guardAdmin, async (req, res) => {
 
 app.post("/api/admin/telegram/broadcast", guardAdmin, async (req, res) => {
   try {
-    const message = clean(req.body.message, 3500);
-    let photoUrl = clean(req.body.imageUrl, 1200);
-    if (req.body.image) {
-      const { buffer, mime, ext } = parseBase64Image(req.body.image);
-      photoUrl = (await uploadBufferToR2(buffer, { folder: "posters", ext, contentType: mime, prefix: "bc" })).url;
-    }
-    const ok = await notifyTelegramGroup(`📢 <b>VEXION Update</b>\n\n${escHtml(message)}`, { photoUrl, req });
-    if (!ok) return res.status(400).json({ error: "Failed to post to group." });
+    const ok = await notifyTelegramGroup(`📢 <b>VEXION Update</b>\n\n${escHtml(clean(req.body.message, 3000))}`, { req });
+    if (!ok) return res.status(400).json({ error: "Telegram bot/group not configured." });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-// ============================================================================
-// TELEGRAM WEBHOOK
-// ============================================================================
 app.post("/api/telegram/webhook", async (req, res) => {
   try {
     const db = requireDb();
-    const update = req.body || {};
-
-    if (update.callback_query) {
-      const cq = update.callback_query;
-      if (!isTelegramAdmin(cq.from?.id)) {
-        await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: "⛔ Admin only", show_alert: true }).catch(() => {});
-        return res.json({ ok: true });
-      }
-      const data = String(cq.data || "");
-      if (data.startsWith("del_mov:")) {
-        await db.from("movies").delete().eq("id", data.slice(8));
-        await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: "Movie deleted" });
-        await tgApi("sendMessage", { chat_id: cq.message?.chat?.id, text: "🗑️ Movie deleted." });
-      }
-      return res.json({ ok: true });
-    }
-
-    const msg = update.message;
+    const msg = req.body?.message;
     if (!msg) return res.json({ ok: true });
     const chatId = msg.chat?.id;
     const fromId = msg.from?.id;
     const rawText = clean(msg.text || msg.caption || "", 3500);
     if (!rawText.startsWith("/")) return res.json({ ok: true });
-
     const [rawCmd] = rawText.split(/\s+/);
     const cmd = rawCmd.split("@")[0].toLowerCase();
     const argText = rawText.slice(rawCmd.length).trim();
@@ -748,105 +839,41 @@ app.post("/api/telegram/webhook", async (req, res) => {
       return res.json({ ok: true });
     }
     if (!isTelegramAdmin(fromId)) {
-      await tgApi("sendMessage", { chat_id: chatId, text: `⛔ Unauthorized. Add <code>${fromId}</code> to TELEGRAM_ADMIN_IDS.`, parse_mode: "HTML" });
+      await tgApi("sendMessage", { chat_id: chatId, text: `⛔ Add <code>${fromId}</code> to TELEGRAM_ADMIN_IDS.`, parse_mode: "HTML" });
       return res.json({ ok: true });
     }
-
-    if (cmd === "/start" || cmd === "/help") {
-      await tgApi("sendMessage", {
-        chat_id: chatId,
-        text:
-          `🎬 <b>VEXION Admin Bot</b>\n\n` +
-          `/gencode &lt;days&gt; — Generate instant access code\n` +
-          `/addmovie Title | Category | VideoURL | PosterURL | Desc (attach poster photo to auto-upload to R2!)\n` +
-          `/movies — List movies\n` +
-          `/stats — Revenue, codes & movies\n` +
-          `/broadcast &lt;msg&gt; — Post to Telegram group`,
-        parse_mode: "HTML",
-      });
-    } else if (cmd === "/gencode") {
+    if (cmd === "/gencode") {
       const days = Math.max(1, money(argText || 1));
       const code = await generateUniqueAccessCode();
       await db.from("access_codes").insert({ code, valid_days: days, status: "active", source: "telegram" });
-      await tgApi("sendMessage", {
-        chat_id: chatId,
-        text: `🔑 <b>Access Code Generated</b>\nCode: <code>${code}</code>\nValid for: <b>${days} day(s)</b>`,
-        parse_mode: "HTML",
-      });
+      await tgApi("sendMessage", { chat_id: chatId, text: `🔑 Code: <code>${code}</code> (${days}d)`, parse_mode: "HTML" });
     } else if (cmd === "/addmovie") {
       const parts = argText.split("|").map((s) => s.trim());
-      if (parts.length < 3) {
-        await tgApi("sendMessage", {
-          chat_id: chatId,
-          text: "Format: <code>/addmovie Title | Category | VideoURL | PosterURL | Desc</code>",
-          parse_mode: "HTML",
+      if (parts.length >= 3) {
+        let posterUrl = parts[3] || "";
+        if (msg.photo?.length) posterUrl = (await downloadTelegramPhotoToR2(msg.photo)).url;
+        await db.from("movies").insert({
+          id: `mov_${Date.now()}`,
+          title: parts[0],
+          genres: [parts[1] || "Drama"],
+          video_url: parts[2],
+          poster_url: posterUrl,
+          description: parts[4] || "",
         });
-        return res.json({ ok: true });
+        await tgApi("sendMessage", { chat_id: chatId, text: `✅ Added movie: <b>${escHtml(parts[0])}</b>`, parse_mode: "HTML" });
       }
-      let posterUrl = parts[3] || "";
-      if (msg.photo?.length) {
-        posterUrl = (await downloadTelegramPhotoToR2(msg.photo)).url;
-      }
-      const id = `mov_${Date.now()}`;
-      await db.from("movies").insert({
-        id,
-        title: clean(parts[0], 180),
-        category: clean(parts[1] || "Featured", 80),
-        video_url: clean(parts[2], 1500),
-        poster_url: clean(posterUrl, 1200),
-        description: clean(parts[4] || "", 1200),
-        active: true,
-      });
-      await tgApi("sendMessage", { chat_id: chatId, text: `✅ Movie added: <b>${escHtml(parts[0])}</b>`, parse_mode: "HTML" });
-      await notifyTelegramGroup(`🎬 <b>New Movie Added!</b>\n<b>${escHtml(parts[0])}</b>\n🏷️ ${escHtml(parts[1])}`, { photoUrl: posterUrl, req });
-    } else if (cmd === "/movies") {
-      const { data: movies } = await db.from("movies").select("*").order("created_at", { ascending: false }).limit(8);
-      if (!movies?.length) {
-        await tgApi("sendMessage", { chat_id: chatId, text: "No movies added yet." });
-      } else {
-        for (const m of movies) {
-          await tgApi("sendMessage", {
-            chat_id: chatId,
-            text: `🎬 <b>${escHtml(m.title)}</b>\n🏷️ ${escHtml(m.category)} • 👁️ ${m.views || 0} views`,
-            parse_mode: "HTML",
-            reply_markup: { inline_keyboard: [[{ text: "🗑️ Delete", callback_data: `del_mov:${m.id}` }]] },
-          });
-        }
-      }
-    } else if (cmd === "/stats") {
-      const [{ data: codes }, { data: movies }, { data: orders }] = await Promise.all([
-        db.from("access_codes").select("status"),
-        db.from("movies").select("id"),
-        db.from("code_orders").select("amount").eq("status", "completed"),
-      ]);
-      const activeC = (codes || []).filter((c) => c.status === "active").length;
-      const sales = (orders || []).reduce((s, o) => s + money(o.amount), 0);
-      await tgApi("sendMessage", {
-        chat_id: chatId,
-        text: `📊 <b>VEXION Stats</b>\n🎬 Movies: <b>${(movies || []).length}</b>\n🔑 Active Codes: <b>${activeC}</b>\n💰 Razorpay Sales: <b>₹${sales.toLocaleString("en-IN")}</b>`,
-        parse_mode: "HTML",
-      });
     } else if (cmd === "/broadcast" && argText) {
-      let photoUrl = "";
-      if (msg.photo?.length) photoUrl = (await downloadTelegramPhotoToR2(msg.photo)).url;
-      await notifyTelegramGroup(`📢 <b>VEXION Announcement</b>\n\n${escHtml(argText)}`, { photoUrl, req });
+      await notifyTelegramGroup(`📢 ${escHtml(argText)}`, { req });
       await tgApi("sendMessage", { chat_id: chatId, text: "✅ Broadcast sent!" });
     }
-
     res.json({ ok: true });
-  } catch (e) {
-    res.status(200).json({ ok: false, error: e.message });
+  } catch {
+    res.json({ ok: true });
   }
 });
 
 app.get("/api/health", (req, res) =>
-  res.json({
-    ok: true,
-    supabaseConfigured: !!(SUPABASE_URL && SUPABASE_SECRET_KEY),
-    r2Configured: getR2Config().configured,
-    razorpayConfigured: !!process.env.RAZORPAY_KEY_ID && !!process.env.RAZORPAY_KEY_SECRET,
-    telegramConfigured: !!getTelegramEnv().token,
-  })
+  res.json({ ok: true, supabaseConfigured: !!(SUPABASE_URL && SUPABASE_SECRET_KEY), r2Configured: getR2Config().configured })
 );
 
 module.exports = app;

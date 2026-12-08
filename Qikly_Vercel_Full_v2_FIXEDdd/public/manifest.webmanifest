@@ -1,0 +1,17 @@
+{
+  "name": "VEXION OTT Streaming",
+  "short_name": "VEXION",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080d",
+  "theme_color": "#e50914",
+  "description": "Watch Movies, Web Series, TV Shows & Originals",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

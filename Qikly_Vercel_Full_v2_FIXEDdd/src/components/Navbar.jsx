@@ -1,149 +1,76 @@
-import React, { useMemo, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Heart, Moon, Search, ShoppingBag, Sun, User } from "lucide-react";
-import { useStore } from "../context/StoreContext";
-import { FALLBACK_IMG, formatMoney } from "../lib/api";
+import React from "react";
+import { Link, NavLink } from "react-router-dom";
+import { Bell, Clock, Download, Globe, Search, Settings } from "lucide-react";
+import { useOtt } from "../context/OttContext";
 
 export default function Navbar() {
-  const navigate = useNavigate();
-  const {
-    settings,
-    products,
-    me,
-    cartCount,
-    wishlist,
-    setCartOpen,
-    theme,
-    toggleTheme,
-    recordSearch,
-  } = useStore();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [focused, setFocused] = useState(false);
+  const { settings, announcements, prefs, setPrefs, t, installPrompt, triggerInstall, remainingText } = useOtt();
 
-  const suggestions = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return [];
-    return products
-      .filter((p) => `${p.title} ${p.category} ${p.brand}`.toLowerCase().includes(q))
-      .slice(0, 5);
-  }, [searchTerm, products]);
-
-  function handleSearchSubmit(e) {
-    e.preventDefault();
-    const q = searchTerm.trim();
-    if (!q) return navigate("/search");
-    recordSearch(q);
-    setFocused(false);
-    navigate(`/search?q=${encodeURIComponent(q)}`);
+  function toggleLang() {
+    setPrefs((p) => ({ ...p, language: p.language === "en" ? "hi" : "en" }));
   }
 
   return (
-    <>
-      <div className="announcement-bar">
-        {settings?.marqueeText || "⚡ Free Express Delivery above ₹499 • Use code WELCOME10 • UPI & COD Available"}
-      </div>
-      <header className="top-header">
-        <div className="container top-header-inner">
-          <Link to="/" className="brand-link">
-            <span className="brand-mark">{settings?.logoText || "Q"}</span>
-            <span className="brand-title">{settings?.siteName || "Qikly Shop"}</span>
-          </Link>
+    <header className="ott-header">
+      <div className="container ott-header-inner">
+        <Link to="/" className="vx-logo">
+          {settings?.siteName || "VEXION"}
+        </Link>
 
-          <nav className="desktop-nav" aria-label="Main navigation">
-            <NavLink to="/" end>
-              Home
-            </NavLink>
-            <NavLink to="/products">All Products</NavLink>
-            <NavLink to="/categories">Categories</NavLink>
-            <NavLink to="/orders">Orders</NavLink>
-            <NavLink to="/track-order">Track</NavLink>
-          </nav>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          <NavLink to="/" end>{t.home}</NavLink>
+          <NavLink to="/movies">{t.movies}</NavLink>
+          <NavLink to="/series">{t.series}</NavLink>
+          <NavLink to="/tv-shows">{t.tvShows}</NavLink>
+          <NavLink to="/new-popular">New & Popular</NavLink>
+          <NavLink to="/genres">{t.genres}</NavLink>
+          <NavLink to="/my-list">{t.myList}</NavLink>
+          <NavLink to="/kids">{t.kids}</NavLink>
+        </nav>
 
-          {/* Desktop Live Search with Suggestions */}
-          <div className="header-search">
-            <form onSubmit={handleSearchSubmit} className="search-box">
-              <Search size={16} className="muted" />
-              <input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setTimeout(() => setFocused(false), 180)}
-                placeholder="Search products, brands, categories…"
-                aria-label="Search store"
-              />
-            </form>
-            {focused && suggestions.length > 0 && (
-              <div className="suggest-dropdown">
-                {suggestions.map((p) => (
-                  <Link
-                    key={p.id}
-                    to={`/product/${encodeURIComponent(p.id)}`}
-                    className="suggest-item"
-                    onClick={() => setFocused(false)}
-                  >
-                    <img
-                      src={p.imageUrl || FALLBACK_IMG}
-                      alt={p.title}
-                      style={{ width: 34, height: 34, borderRadius: 8, objectFit: "cover" }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {p.title}
-                      </div>
-                      <div className="muted" style={{ fontSize: 11.5 }}>
-                        {p.category} • {formatMoney(p.amount)}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="header-actions">
-            <Link to="/search" className="icon-btn" aria-label="Search">
-              <Search size={18} />
-            </Link>
-
-            <Link to="/wishlist" className="icon-btn" aria-label="Wishlist">
-              <Heart size={18} />
-              {wishlist.length > 0 && <span className="cart-badge">{wishlist.length}</span>}
-            </Link>
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setCartOpen(true)}
-              aria-label={`Shopping cart (${cartCount})`}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {remainingText && (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "5px 9px",
+                borderRadius: 999,
+                background: "rgba(34, 197, 94, 0.14)",
+                border: "1px solid rgba(34, 197, 94, 0.35)",
+                color: "#4ade80",
+                fontSize: 11.5,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+              }}
+              title="Active access code time remaining"
             >
-              <ShoppingBag size={18} />
-              {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+              <Clock size={12} /> {remainingText}
+            </span>
+          )}
+          {installPrompt && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={triggerInstall}>
+              <Download size={13} /> Install
             </button>
-
-            <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="Switch theme">
-              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-
-            {me ? (
-              <Link to="/profile" className="icon-btn" aria-label="My account">
-                {me.profileImage ? (
-                  <img
-                    src={me.profileImage}
-                    alt={me.name}
-                    style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 10 }}
-                  />
-                ) : (
-                  <User size={18} />
-                )}
-              </Link>
-            ) : (
-              <Link to="/login" className="btn btn-primary btn-sm">
-                Login
-              </Link>
+          )}
+          <button type="button" className="icon-btn" onClick={toggleLang} aria-label="Switch Language" title="English / हिन्दी">
+            <Globe size={16} />
+          </button>
+          <Link to="/search" className="icon-btn" aria-label="Search">
+            <Search size={17} />
+          </Link>
+          <Link to="/notifications" className="icon-btn" aria-label="Notifications">
+            <Bell size={17} />
+            {announcements.length > 0 && (
+              <span style={{ position: "absolute", top: 6, right: 6, width: 7, height: 7, borderRadius: 999, background: "var(--primary)" }} />
             )}
-          </div>
+          </Link>
+          <Link to="/settings" className="icon-btn" aria-label="Settings">
+            <Settings size={17} />
+          </Link>
         </div>
-      </header>
-    </>
+      </div>
+    </header>
   );
 }

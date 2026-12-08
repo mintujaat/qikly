@@ -8,8 +8,7 @@ export function formatMoney(n) {
 export function formatDate(v) {
   if (!v) return "—";
   const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function formatDuration(sec) {
@@ -27,10 +26,7 @@ export async function apiFetch(url, options = {}) {
     cache: "no-store",
     credentials: "same-origin",
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -45,3 +41,48 @@ export function fileToDataUrl(file) {
     reader.readAsDataURL(file);
   });
 }
+
+export function getDeviceId() {
+  const k = "vexion_device_id";
+  let id = localStorage.getItem(k);
+  if (!id) {
+    id = `dev_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    localStorage.setItem(k, id);
+  }
+  return id;
+}
+
+export const I18N = {
+  en: {
+    home: "Home",
+    movies: "Movies",
+    series: "Web Series",
+    tvShows: "TV Shows",
+    originals: "Originals",
+    genres: "Genres",
+    myList: "My List",
+    kids: "Kids",
+    watchNow: "Watch Now",
+    moreInfo: "More Info",
+    trending: "Trending Now",
+    continueWatching: "Continue Watching",
+    recommended: "Recommended For You",
+    top10: "Top 10 in India",
+  },
+  hi: {
+    home: "होम",
+    movies: "फ़िल्में",
+    series: "वेब सीरीज़",
+    tvShows: "टीवी शो",
+    originals: "ओरिजिनल्स",
+    genres: "श्रेणियाँ",
+    myList: "मेरी लिस्ट",
+    kids: "किड्स",
+    watchNow: "अभी देखें",
+    moreInfo: "और जानें",
+    trending: "ट्रेंडिंग",
+    continueWatching: "जारी रखें",
+    recommended: "आपके लिए सुझाव",
+    top10: "भारत में टॉप 10",
+  },
+};

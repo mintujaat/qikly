@@ -1,6 +1,6 @@
 {
-  "name": "vexion-stream-pro",
-  "version": "2.0.0",
+  "name": "vexion-ott-master",
+  "version": "3.0.0",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -14,6 +14,7 @@
     "@supabase/supabase-js": "^2.49.1",
     "@vercel/node": "latest",
     "express": "^5.1.0",
+    "hls.js": "^1.5.18",
     "lucide-react": "^0.460.0",
     "razorpay": "^2.9.6",
     "react": "^18.3.1",

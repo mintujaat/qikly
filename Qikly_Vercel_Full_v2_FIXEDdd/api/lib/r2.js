@@ -26,14 +26,9 @@ function encodeR2Key(key) {
     .join("/");
 }
 
-// Presigned URL generator for both Direct Browser-to-R2 Upload (PUT) and Private Video Playback (GET)
 function getPresignedR2Url(method, key, { expiresIn = 900, contentType = "" } = {}) {
   const cfg = getR2Config();
-  if (!cfg.configured) {
-    throw new Error(
-      "Cloudflare R2 is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET."
-    );
-  }
+  if (!cfg.configured) throw new Error("Cloudflare R2 is not configured.");
   const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
   const encodedKey = encodeR2Key(key);
   const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${encodedKey}`;
@@ -55,26 +50,10 @@ function getPresignedR2Url(method, key, { expiresIn = 900, contentType = "" } = 
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(queryParams[k])}`)
     .join("&");
 
-  const canonicalHeaders = contentType
-    ? `content-type:${contentType}\nhost:${host}\n`
-    : `host:${host}\n`;
+  const canonicalHeaders = contentType ? `content-type:${contentType}\nhost:${host}\n` : `host:${host}\n`;
   const signedHeaders = contentType ? "content-type;host" : "host";
-
-  const canonicalRequest = [
-    method,
-    canonicalUri,
-    canonicalQuery,
-    canonicalHeaders,
-    signedHeaders,
-    "UNSIGNED-PAYLOAD",
-  ].join("\n");
-
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join("\n");
+  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
 
   const kDate = hmacSha256(`AWS4${cfg.secretAccessKey}`, dateStamp);
   const kRegion = hmacSha256(kDate, "auto");
@@ -141,7 +120,7 @@ function parseBase64Image(raw) {
   }
   const buffer = Buffer.from(b64.replace(/\s/g, ""), "base64");
   if (!buffer.length) throw new Error("Invalid image data.");
-  if (buffer.length > 9 * 1024 * 1024) throw new Error("Poster must be under 9 MB.");
+  if (buffer.length > 9 * 1024 * 1024) throw new Error("Image must be under 9 MB.");
   const extMap = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp" };
   return { buffer, mime, ext: extMap[mime] || "jpg" };
 }
@@ -154,10 +133,7 @@ async function uploadBufferToR2(buffer, { folder = "posters", ext = "jpg", conte
   const key = `${safeFolder}/${safePrefix}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${safeExt}`;
 
   const resp = await r2SignedFetch("PUT", key, buffer, contentType);
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => "");
-    throw new Error(`Cloudflare R2 upload failed (${resp.status}): ${errText.slice(0, 180)}`);
-  }
+  if (!resp.ok) throw new Error(`Cloudflare R2 upload failed (${resp.status})`);
   const url = cfg.publicUrl ? `${cfg.publicUrl}/${key}` : `/api/media/${key}`;
   return { key, url };
 }

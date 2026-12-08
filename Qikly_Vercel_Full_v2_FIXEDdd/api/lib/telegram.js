@@ -1,22 +1,17 @@
 const { uploadBufferToR2 } = require("./r2");
 
 const clean = (v, max = 5000) => String(v ?? "").trim().slice(0, max);
-const escHtml = (v) =>
-  String(v ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+const escHtml = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function getTelegramEnv() {
   const token = clean(process.env.TELEGRAM_BOT_TOKEN, 240);
   const groupId = clean(process.env.TELEGRAM_GROUP_ID, 80);
-  const webhookSecret = clean(process.env.TELEGRAM_WEBHOOK_SECRET, 160);
   const siteUrl = clean(process.env.SITE_URL, 300).replace(/\/+$/, "");
   const adminIds = String(process.env.TELEGRAM_ADMIN_IDS || "")
     .split(/[,\s]+/)
     .map((x) => x.trim())
     .filter(Boolean);
-  return { token, groupId, webhookSecret, siteUrl, adminIds };
+  return { token, groupId, siteUrl, adminIds };
 }
 
 function isTelegramAdmin(userId) {
@@ -66,11 +61,7 @@ async function notifyTelegramGroup(htmlText, opts = {}) {
         return true;
       } catch {}
     }
-    await tgApi("sendMessage", {
-      chat_id: env.groupId,
-      text: htmlText.slice(0, 4000),
-      parse_mode: "HTML",
-    });
+    await tgApi("sendMessage", { chat_id: env.groupId, text: htmlText.slice(0, 4000), parse_mode: "HTML" });
     return true;
   } catch {
     return false;
