@@ -1,28 +1,15 @@
 {
-  "name": "vexion-ott-master",
+  "name": "mintu-social-panel-supabase",
   "version": "3.0.0",
   "private": true,
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=22.0.0" },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "start": "node --env-file=.env index.js",
+    "check": "node --check api/index.js && node --check app.js && node --check admin.js && node --check index.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1",
-    "@vercel/node": "latest",
+    "@supabase/supabase-js": "^2.119.0",
     "express": "^5.1.0",
-    "hls.js": "^1.5.18",
-    "lucide-react": "^0.460.0",
-    "razorpay": "^2.9.6",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11"
+    "razorpay": "^2.9.6"
   }
 }
